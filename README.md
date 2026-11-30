@@ -32,25 +32,30 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
 
 ```text
 idris2-fits/
-├── idris2-fits.ipkg              # Idris 2 package manifest
-├── Makefile                      # Build, user-local install, test, & Astropy verification
+├── examples
+│   └── PipelineDemo.idr
+├── idris2-fits.ipkg
+├── LICENSE
+├── Makefile
 ├── README.md
-├── src/
-│   ├── Data/
-│   │   ├── FITS.idr              # Umbrella re-export module
-│   │   └── FITS/
-│   │       ├── Types.idr         # Core BITPIX, WCS, FitsImage, BinTable, MEF, & Compression types
-│   │       ├── Binary.idr        # Big-endian IEEE 754, scalar/vector/VLA codecs, 80-byte cards
-│   │       ├── Checksum.idr      # Seaman–Pence 32-bit 1's complement DATASUM & CHECKSUM
-│   │       ├── Header.idr        # 80-byte FITS card parser, WCS/SIP & BINTABLE schema decoders
-│   │       ├── WCS.idr           # TAN, TAN-SIP, & ICRS <-> Galactic <-> Ecliptic projections
-│   │       ├── Compress.idr      # CFITSIO RICE_1 & GZIP_1 tile codecs (ZIMAGE = T)
-│   │       ├── MEF.idr           # Multi-Extension FITS reader/writer
-│   │       └── Photometry.idr    # 2D PSF source detection, aperture photometry, & catalog export
-├── examples/
-│   └── PipelineDemo.idr          # End-to-end source extraction & catalog export demo
-└── tests/
-    └── TestSuite.idr             # Automated verification suite (7 test groups)
+├── src
+│   └── Data
+│       ├── FITS
+│       │   ├── AsciiTable.idr
+│       │   ├── Binary.idr
+│       │   ├── Checksum.idr
+│       │   ├── Compress.idr
+│       │   ├── Header.idr
+│       │   ├── MEF.idr
+│       │   ├── Photometry.idr
+│       │   ├── PsfFit.idr
+│       │   ├── Types.idr
+│       │   └── WCS.idr
+│       └── FITS.idr
+└── tests
+    └── TestSuite.idr
+
+5 directories, 17 files
 ```
 
 ---
