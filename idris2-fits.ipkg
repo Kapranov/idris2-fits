@@ -1,0 +1,20 @@
+package idris2-fits
+version = 0.1.0
+authors = "Idris 2 Astronomy"
+brief   = "Pure Idris 2 type-safe FITS, WCS/TAN-SIP, MEF, VLA, RICE_1/GZIP_1, and Aperture Photometry library"
+license = "MIT"
+
+sourcedir = "src"
+depends   = base, contrib
+
+modules = Data.FITS
+        , Data.FITS.Types
+        , Data.FITS.AsciiTable
+        , Data.FITS.Binary
+        , Data.FITS.Checksum
+        , Data.FITS.Compress
+        , Data.FITS.Header
+        , Data.FITS.MEF
+        , Data.FITS.Photometry
+        , Data.FITS.PsfFit
+        , Data.FITS.WCS

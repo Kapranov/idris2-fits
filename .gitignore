@@ -1,0 +1,36 @@
+# Idris 2 compiler build & cache directories
+build/
+.idris2/
+depends/
+*.ttc
+*.ttm
+*.ibc
+
+# Chez Scheme & C codegen temporary artifacts
+*.so
+*.dylib
+*.dll
+*.ss
+_tmpchez*
+
+# Generated FITS test, demo, & verification outputs
+*.fits
+*.fit
+*.fz
+
+# Python / Astropy verification artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Editor & OS metadata
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
