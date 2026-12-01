@@ -135,6 +135,16 @@ parseWcs cards = do
                Just (CdeltScale d1 d2)
   pure (MkWcs2D ct1 ct2 px1 px2 vl1 vl2 trans cu1 cu2 rad eqx (parseSip cards))
 
+public export
+parseSpectralAxis : List (String, String) -> Maybe SpectralAxis
+parseSpectralAxis cards = do
+  ct3 <- lookupStr "CTYPE3" cards
+  px3 <- lookupDouble "CRPIX3" cards
+  vl3 <- lookupDouble "CRVAL3" cards
+  dl3 <- lookupDouble "CDELT3" cards
+  let cu3 = fromMaybe "" (lookupStr "CUNIT3" cards)
+  pure (MkSpectralAxis ct3 px3 vl3 dl3 cu3)
+
 ------------------------------------------------------------------------
 -- 4. BINTABLE TFORMn & Schema Parser (Scalar, Vector, 1P, & 1Q)
 ------------------------------------------------------------------------

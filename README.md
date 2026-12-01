@@ -25,6 +25,14 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
   * Matched-filter 2D Gaussian PSF peak detector (`detectSources`) with 8-connected local-maximum search, sharpness filtering (cosmic-ray rejection), and non-maximum suppression.
   * Iterative 2D flux-weighted centroiding (`centroid2D`), κσ-clipped circular sky annulus background estimation (`estimateAnnulusSky`), and sub-pixel circular aperture photometry (`measureSource`).
   * Direct export of `List PhotometryResult` into a verified 17-column FITS `BINTABLE` catalog (`EXTNAME = 'PHOT_CATALOG'`).
+* **FITS ASCII Tables (`Data.FITS.AsciiTable`)**
+  * Type-safe `XTENSION = 'TABLE'` reader and writer (`AsciiTable`, `AsciiTableExt`, `LoadedAsciiTableExt`) with automatic 1-based `TBCOLn` layout, Fortran `TFORMn` (`Aw`, `Iw`, `Fw.d`, `Ew.d`, `Dw.d`) formatting, and FITS Standard §7.2 space (`0x20`) block padding.
+  * Export photometry catalogs in human-readable ASCII format via `writePhotometryAsciiCatalog`.
+* **Crowded-Field 2D Gaussian PSF Photometry (`Data.FITS.PsfFit`)**
+  * Connected-component blend grouping (`groupBlendedSources`) + simultaneous multi-star Levenberg–Marquardt optimization (`fitPsfCatalog`, `extractPsfSources`) with analytic Jacobians and covariance error estimation.
+  * Export deblended PSF catalogs to a verified 22-column FITS `BINTABLE` (`EXTNAME = 'PSF_CATALOG'`) via `writePsfCatalog`.
+* **3D Spectral / IFU Data Cubes (`Data.FITS.Types`, `Data.FITS.MEF`)**
+  * Compile-time dimension-checked `FitsCube width height depth a` (`NAXIS = 3`, `CubeExt`, `LoadedCubeExt`) with 3D `SpectralAxis` (`CTYPE3`/`CRPIX3`/`CRVAL3`/`CDELT3`/`CUNIT3`) metadata, channel extraction (`extractCubeSlice`), and white-light collapsed projection (`collapseCubeSum`).
 
 ---
 

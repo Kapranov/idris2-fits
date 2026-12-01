@@ -211,7 +211,61 @@ record AsciiTable where
   rows   : List (AsciiRow schema)
 
 ------------------------------------------------------------------------
--- 6. Multi-Extension FITS (MEF) & Tile-Compression Types
+-- 6. Dependent 3D Spectral / IFU Data Cube (NAXIS = 3)
+------------------------------------------------------------------------
+
+public export
+record SpectralAxis where
+  constructor MkSpectralAxis
+  ctype3 : String   -- e.g. "WAVE", "FREQ", "VRAD", "BAND"
+  crpix3 : Double   -- 1-based reference spectral channel
+  crval3 : Double   -- World spectral coordinate at CRPIX3
+  cdelt3 : Double   -- Spectral step per channel
+  cunit3 : String   -- e.g. "Angstrom", "Hz", "km/s"
+
+public export
+record FitsCube (width : Nat) (height : Nat) (depth : Nat) (a : Type) where
+  constructor MkFitsCube
+  format   : BitPix a
+  object   : String
+  bunit    : Maybe String
+  wcs2d    : Maybe Wcs2D
+  spectral : Maybe SpectralAxis
+  slices   : Vect depth (Vect height (Vect width a))
+
+public export
+data AnyFitsCube : Type where
+  MkAnyFitsCube : {w, h, d : Nat} -> {a : Type} -> FitsCube w h d a -> AnyFitsCube
+
+-- Compute spectral world coordinate for a 0-based channel index k
+public export
+channelCoord : SpectralAxis -> Nat -> Double
+channelCoord sp k =
+  sp.crval3 + (cast (S k) - sp.crpix3) * sp.cdelt3
+
+-- Extract a single 2D FitsImage slice at channel index k from a 3D FitsCube
+public export
+extractCubeSlice : {w, h, d : Nat} -> Fin d -> FitsCube w h d a -> FitsImage w h a
+extractCubeSlice chIdx cube = MkFitsImage
+  { format = cube.format
+  , object = cube.object
+  , bunit  = cube.bunit
+  , wcs    = cube.wcs2d
+  , pixels = index chIdx cube.slices
+  }
+
+-- Collapse a 3D FitsCube along the spectral axis into a white-light 2D FitsImage (Float64)
+public export
+collapseCubeSum : {w, h, d : Nat} -> FitsCube w h d a -> FitsImage w h Double
+collapseCubeSum {w} {h} cube =
+  let zeroGrid : Vect h (Vect w Double) = replicate h (replicate w 0.0)
+      addGrids : Vect h (Vect w Double) -> Vect h (Vect w Double) -> Vect h (Vect w Double)
+      addGrids = zipWith (zipWith (+))
+      summedGrid = foldl addGrids zeroGrid (map (toDoubleGrid cube.format) cube.slices)
+  in MkFitsImage Float64 cube.object cube.bunit cube.wcs2d summedGrid
+
+------------------------------------------------------------------------
+-- 7. Multi-Extension FITS (MEF) & Tile-Compression Types
 ------------------------------------------------------------------------
 
 public export
@@ -220,6 +274,11 @@ data MefExtension : Type where
                -> (extName : String)
                -> (extVer  : Int)
                -> FitsImage w h a
+               -> MefExtension
+  CubeExt       : {w, h, d : Nat} -> {a : Type}
+               -> (extName : String)
+               -> (extVer  : Int)
+               -> FitsCube w h d a
                -> MefExtension
   BinTableExt   : (extName : String)
                -> (extVer  : Int)
@@ -239,6 +298,7 @@ record MefFile where
 public export
 data LoadedExtension : Type where
   LoadedImageExt      : (extName : String) -> (extVer : Int) -> AnyFitsImage -> LoadedExtension
+  LoadedCubeExt       : (extName : String) -> (extVer : Int) -> AnyFitsCube -> LoadedExtension
   LoadedBinTableExt   : (extName : String) -> (extVer : Int) -> BinTable -> LoadedExtension
   LoadedAsciiTableExt : (extName : String) -> (extVer : Int) -> AsciiTable -> LoadedExtension
 

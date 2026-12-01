@@ -287,6 +287,39 @@ testCrowdedPsfDeblend = do
   pure (r1 && r2)
 
 ------------------------------------------------------------------------
+-- Test 10: 3D Cube Types Test
+------------------------------------------------------------------------
+
+testSpectralCube : IO Bool
+testSpectralCube = do
+  putStrLn "10. Testing 3D Spectral / IFU Data Cube (NAXIS = 3) Round-Trip..."
+  let wcs2d = icrsTanWcs 2.5 2.5 10.6847 41.2687 (0.2 / 3600.0)
+      spec  = MkSpectralAxis "WAVE" 1.0 5000.0 10.0 "Angstrom"
+      makeSlice : Nat -> Vect 4 (Vect 4 Double)
+      makeSlice ch = tabulate (\y => tabulate (\x => cast (ch + 1) * 100.0 + cast (finToNat x + finToNat y)))
+      cube : FitsCube 4 4 3 Double
+      cube = MkFitsCube Float32 "MUSE IFU" (Just "10**-20 erg/s/cm2/Angstrom")
+               (Just wcs2d) (Just spec) [makeSlice 0, makeSlice 1, makeSlice 2]
+      mef = MkMefFile "IFU Cube Test" [CubeExt "DATA" 1 cube]
+  Right () <- writeFitsMef "/tmp/test_idris_cube.fits" mef
+    | Left err => assertTrue ("3D Cube write failed: " ++ err) False
+  Right loaded <- readFitsMef "/tmp/test_idris_cube.fits"
+    | Left err => assertTrue ("3D Cube read failed: " ++ err) False
+  _ <- system "rm -f /tmp/test_idris_cube.fits"
+
+  let cubeOk = case loaded.extensions of
+        [LoadedCubeExt extName _ (MkAnyFitsCube {w = S w'} {h = S h'} {d} decCube)] =>
+          let collapsed = collapseCubeSum decCube
+              lam1      = maybe 0.0 (\sp => channelCoord sp 1) decCube.spectral
+          in extName == "DATA" && S w' == 4 && S h' == 4 && d == 3
+             && isJust decCube.wcs2d && isJust decCube.spectral
+             && approxEq 1.0e-6 5010.0 lam1
+             && approxEq 1.0e-3 600.0 (head (head collapsed.pixels))
+        _ => False
+
+  assertTrue "3D Cube (4x4x3) CHECKSUM, SpectralAxis, & white-light collapse OK" cubeOk
+
+------------------------------------------------------------------------
 -- Main Test Runner
 ------------------------------------------------------------------------
 
@@ -304,6 +337,7 @@ main = do
   t7 <- testGalacticAndEcliptic
   t8 <- testAsciiTable
   t9 <- testCrowdedPsfDeblend
+  t10 <- testSpectralCube
   putStrLn "============================================================"
   if t1 && t2 && t3 && t4 && t5 && t6 && t7
     then putStrLn "ALL TESTS PASSED!"

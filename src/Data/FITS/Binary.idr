@@ -107,6 +107,28 @@ buildWcsCards w =
        Just sipCoeffs => base ++ buildSipCards sipCoeffs
        Nothing        => base
 
+public export
+buildSpectralCards : SpectralAxis -> List String
+buildSpectralCards sp =
+  [ makeStringCard "CTYPE3" sp.ctype3 "Coordinate type for spectral axis 3"
+  , makeCard "CRPIX3" (formatFitsDouble sp.crpix3) "Reference channel along axis 3"
+  , makeCard "CRVAL3" (formatFitsDouble sp.crval3) "Spectral coordinate at reference channel"
+  , makeCard "CDELT3" (formatFitsDouble sp.cdelt3) "Spectral increment per channel"
+  ]
+  ++ (if sp.cunit3 == "" then [] else [ makeStringCard "CUNIT3" sp.cunit3 "Units of spectral axis 3" ])
+
+public export
+buildCubeWcsCards : Maybe Wcs2D -> Maybe SpectralAxis -> List String
+buildCubeWcsCards Nothing Nothing = []
+buildCubeWcsCards (Just w) Nothing = buildWcsCards w
+buildCubeWcsCards Nothing (Just sp) =
+  [ makeCard "WCSAXES" "3" "Number of WCS axes" ] ++ buildSpectralCards sp
+buildCubeWcsCards (Just w) (Just sp) =
+  let spatialBody = drop 1 (buildWcsCards w)
+  in [ makeCard "WCSAXES" "3" "Number of WCS axes" ]
+     ++ spatialBody
+     ++ buildSpectralCards sp
+
 ------------------------------------------------------------------------
 -- 2. Column Formats & Byte Width Calculations
 ------------------------------------------------------------------------

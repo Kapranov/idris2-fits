@@ -79,6 +79,35 @@ buildColumnCardsVla idx (c :: cs) maxLens =
         Nothing => []
   in base ++ uCard ++ buildColumnCardsVla (S idx) cs tailMax
 
+createCubeDataBuffer : {w, h, d : Nat} -> FitsCube w h d a -> IO (Maybe (Buffer, Int))
+createCubeDataBuffer {w} {h} {d} cube = do
+  let nPixels : Int = cast (w * h * d)
+      rawBytes    = nPixels * bytesPerPixel cube.format
+      totalLen    = paddedSize rawBytes
+  Just buf <- newBuffer totalLen
+    | Nothing => pure Nothing
+  traverse_ (\i => setBits8 buf i 0) [0 .. totalLen - 1]
+  writeSlices 0 (toList cube.slices) buf
+  pure (Just (buf, totalLen))
+  where
+    writeCols : Int -> List a -> Buffer -> IO Int
+    writeCols idx [] _ = pure idx
+    writeCols idx (px :: pxs) buf = do
+      writePixelBE buf idx cube.format px
+      writeCols (idx + 1) pxs buf
+
+    writeRows : Int -> List (Vect w a) -> Buffer -> IO Int
+    writeRows idx [] _ = pure idx
+    writeRows idx (r :: rs) buf = do
+      nextIdx <- writeCols idx (toList r) buf
+      writeRows nextIdx rs buf
+
+    writeSlices : Int -> List (Vect h (Vect w a)) -> Buffer -> IO ()
+    writeSlices _ [] _ = pure ()
+    writeSlices idx (sl :: sls) buf = do
+      nextIdx <- writeRows idx (toList sl) buf
+      writeSlices nextIdx sls buf
+
 ------------------------------------------------------------------------
 -- 2. Multi-Extension FITS (MEF) Writer
 ------------------------------------------------------------------------
@@ -154,6 +183,45 @@ writeExtensionHdu file (BinTableExt extName extVer tbl) = do
 writeExtensionHdu file (AsciiTableExt extName extVer tbl) =
   writeAsciiTableExtension file extName extVer tbl
 
+writeExtensionHdu file (CubeExt {w} {h} {d} extName extVer cube) = do
+  Just (cubeBuf, dataBytes) <- createCubeDataBuffer cube
+    | Nothing => pure (Left ("Failed to allocate 3D IMAGE buffer for " ++ extName))
+  let scaleCards = case cube.format of
+        UInt16 =>
+          [ makeCard "BSCALE" "1" "Physical = BZERO + BSCALE * array_value"
+          , makeCard "BZERO"  "32768" "Offset for unsigned 16-bit integers"
+          ]
+        UInt32 =>
+          [ makeCard "BSCALE" "1" "Physical = BZERO + BSCALE * array_value"
+          , makeCard "BZERO"  "2147483648" "Offset for unsigned 32-bit integers"
+          ]
+        _ => []
+      unitCards = case cube.bunit of
+        Just u  => [ makeStringCard "BUNIT" u "Physical pixel unit" ]
+        Nothing => []
+      wcsCards = buildCubeWcsCards cube.wcs2d cube.spectral
+      mkCards = \ds, cs =>
+        [ makeStringCard "XTENSION" "IMAGE" "3D Image extension"
+        , makeCard "BITPIX" (bitpixCode cube.format) "Array data type"
+        , makeCard "NAXIS"  "3" "Number of array dimensions"
+        , makeCard "NAXIS1" (show w) "Axis 1 length (width)"
+        , makeCard "NAXIS2" (show h) "Axis 2 length (height)"
+        , makeCard "NAXIS3" (show d) "Axis 3 length (spectral depth)"
+        , makeCard "PCOUNT" "0" "Number of random group parameters"
+        , makeCard "GCOUNT" "1" "Number of random groups"
+        , makeStringCard "EXTNAME" extName "Extension name"
+        , makeCard "EXTVER" (show extVer) "Extension version"
+        , makeStringCard "OBJECT" cube.object "Observed target"
+        ]
+        ++ scaleCards
+        ++ unitCards
+        ++ wcsCards
+        ++ [ makeStringCard "DATASUM" ds "Data unit 32-bit checksum"
+           , makeStringCard "CHECKSUM" cs "HDU 32-bit checksum"
+           , fitCard "END"
+           ]
+  writeHduBlocks file mkCards (Just (cubeBuf, dataBytes))
+
 public export
 writeFitsMef : String -> MefFile -> IO (Either String ())
 writeFitsMef filename mef = do
@@ -210,6 +278,19 @@ readGridBE buf baseOff w h fmt = readRows 0 h
       rest <- readRows (rowIdx + 1) r
       pure (row :: rest)
 
+readCubeBE : Buffer -> Int -> (w : Nat) -> (h : Nat) -> (d : Nat) -> BitPix a -> IO (Vect d (Vect h (Vect w a)))
+readCubeBE buf baseOff w h d fmt = readSlices 0 d
+  where
+    sliceBytes : Int
+    sliceBytes = cast (w * h) * bytesPerPixel fmt
+
+    readSlices : Int -> (remSlices : Nat) -> IO (Vect remSlices (Vect h (Vect w a)))
+    readSlices _ Z = pure []
+    readSlices slIdx (S s) = do
+      sl   <- readGridBE buf (baseOff + slIdx * sliceBytes) w h fmt
+      rest <- readSlices (slIdx + 1) s
+      pure (sl :: rest)
+
 readAllRowsVlaBE : Buffer -> (heapBase : Int) -> (rowOff : Int) -> (remRows : Nat)
                 -> (cols : List ColDef) -> IO (List (BinRow cols))
 readAllRowsVlaBE _ _ _ Z _ = pure []
@@ -242,24 +323,50 @@ parseImageExt buf hduStart dataStart cards extName extVer = do
         | Nothing => pure (Left ("Missing NAXIS2 in IMAGE extension " ++ extName))
       pcount    = fromMaybe 0 (lookupInt "PCOUNT" cards)
       gcount    = fromMaybe 1 (lookupInt "GCOUNT" cards)
-  if nx /= 2 || nx1 <= 0 || nx2 <= 0
-    then pure (Left ("Unsupported IMAGE dimensions in " ++ extName))
-    else do
-      let Just (MkSomeBitPix fmt) = resolveBitPix bp
-            | Nothing => pure (Left ("Unsupported BITPIX in " ++ extName ++ ": " ++ show bp))
-          rawDataBytes    = (nx1 * nx2 + pcount) * gcount * bytesPerPixel fmt
-          paddedDataBytes = paddedSize rawDataBytes
-      ok <- verifyHduChecksums buf hduStart dataStart paddedDataBytes
-      if not ok
-        then pure (Left ("CHECKSUM mismatch in IMAGE extension " ++ extName))
+  case nx of
+    2 =>
+      if nx1 <= 0 || nx2 <= 0
+        then pure (Left ("Invalid 2D IMAGE dimensions in " ++ extName))
         else do
-          let w : Nat = cast nx1
-              h : Nat = cast nx2
-          grid <- readGridBE buf dataStart w h fmt
-          let obj     = fromMaybe "" (lookupStr "OBJECT" cards)
-              unit    = lookupStr "BUNIT" cards
-              wcsMeta = parseWcs cards
-          pure (Right (LoadedImageExt extName extVer (MkAnyFitsImage (MkFitsImage fmt obj unit wcsMeta grid)), dataStart + paddedDataBytes))
+          let Just (MkSomeBitPix fmt) = resolveBitPix bp
+                | Nothing => pure (Left ("Unsupported BITPIX in " ++ extName ++ ": " ++ show bp))
+              rawDataBytes    = (nx1 * nx2 + pcount) * gcount * bytesPerPixel fmt
+              paddedDataBytes = paddedSize rawDataBytes
+          ok <- verifyHduChecksums buf hduStart dataStart paddedDataBytes
+          if not ok
+            then pure (Left ("CHECKSUM mismatch in IMAGE extension " ++ extName))
+            else do
+              let w : Nat = cast nx1
+                  h : Nat = cast nx2
+              grid <- readGridBE buf dataStart w h fmt
+              let obj     = fromMaybe "" (lookupStr "OBJECT" cards)
+                  unit    = lookupStr "BUNIT" cards
+                  wcsMeta = parseWcs cards
+              pure (Right (LoadedImageExt extName extVer (MkAnyFitsImage (MkFitsImage fmt obj unit wcsMeta grid)), dataStart + paddedDataBytes))
+    3 =>
+      let Just nx3 = lookupInt "NAXIS3" cards
+            | Nothing => pure (Left ("Missing NAXIS3 in 3D IMAGE extension " ++ extName))
+      in if nx1 <= 0 || nx2 <= 0 || nx3 <= 0
+           then pure (Left ("Invalid 3D IMAGE dimensions in " ++ extName))
+           else do
+             let Just (MkSomeBitPix fmt) = resolveBitPix bp
+                   | Nothing => pure (Left ("Unsupported BITPIX in " ++ extName ++ ": " ++ show bp))
+                 rawDataBytes    = (nx1 * nx2 * nx3 + pcount) * gcount * bytesPerPixel fmt
+                 paddedDataBytes = paddedSize rawDataBytes
+             ok <- verifyHduChecksums buf hduStart dataStart paddedDataBytes
+             if not ok
+               then pure (Left ("CHECKSUM mismatch in 3D IMAGE extension " ++ extName))
+               else do
+                 let w : Nat = cast nx1
+                     h : Nat = cast nx2
+                     d : Nat = cast nx3
+                 cubeGrid <- readCubeBE buf dataStart w h d fmt
+                 let obj      = fromMaybe "" (lookupStr "OBJECT" cards)
+                     unit     = lookupStr "BUNIT" cards
+                     wcsMeta  = parseWcs cards
+                     specMeta = parseSpectralAxis cards
+                 pure (Right (LoadedCubeExt extName extVer (MkAnyFitsCube (MkFitsCube fmt obj unit wcsMeta specMeta cubeGrid)), dataStart + paddedDataBytes))
+    _ => pure (Left ("Unsupported NAXIS=" ++ show nx ++ " in IMAGE extension " ++ extName))
 
 parseBinTableExt : Buffer -> Int -> Int -> List (String, String) -> String -> Int
                 -> IO (Either String (LoadedExtension, Int))
