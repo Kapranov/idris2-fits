@@ -393,6 +393,32 @@ testTDimCutouts = do
   assertTrue "TDIMn '(8,8)' cutouts round-tripped with schema & CHECKSUM OK" tdimOk
 
 ------------------------------------------------------------------------
+-- Test 13: HEASARC FITS REGION File Reader & Writer
+------------------------------------------------------------------------
+
+testHeasarcRegion : IO Bool
+testHeasarcRegion = do
+  putStrLn "13. Testing HEASARC / CIAO / DS9 FITS REGION Extension..."
+  let regs =
+        [ MkFitsRegion (RegCircle 50.0 50.0 20.0) True 1
+        , MkFitsRegion (RegCircle 50.0 50.0 5.0) False 1
+        , MkFitsRegion (RegBox 100.0 100.0 16.0 8.0 30.0) True 2
+        , MkFitsRegion (RegPolygon [(10.0, 10.0), (20.0, 10.0), (15.0, 20.0)]) True 3
+        ]
+  Right () <- writeRegionFile "/tmp/test_idris_region.fits" "Chandra ACIS Mask" RegionPixels regs
+    | Left err => assertTrue ("REGION write failed: " ++ err) False
+  Right decRegs <- readRegionFile "/tmp/test_idris_region.fits"
+    | Left err => assertTrue ("REGION read failed: " ++ err) False
+  _ <- system "rm -f /tmp/test_idris_region.fits"
+
+  let spatialOk = pointInRegions decRegs (60.0, 50.0)       -- inside outer circle (r=10)
+               && not (pointInRegions decRegs (51.0, 50.0)) -- excluded by inner hole (r=1)
+               && pointInRegions decRegs (15.0, 14.0)       -- inside triangle polygon
+               && not (pointInRegions decRegs (0.0, 0.0))   -- outside all regions
+  assertTrue "FITS REGION (1PD VLA shapes + !CIRCLE exclusion + spatial mask) OK"
+    (length decRegs == 4 && spatialOk)
+
+------------------------------------------------------------------------
 -- Main Test Runner
 ------------------------------------------------------------------------
 
@@ -412,6 +438,7 @@ main = do
   t9  <- testCrowdedPsfDeblend
   t10 <- testSpectralCube
   t11 <- testContinueAndHierarch
+  t12 <- testHeasarcRegion
   putStrLn "============================================================"
   if t1 && t2 && t3 && t4 && t5 && t6 && t7
     then putStrLn "ALL TESTS PASSED!"

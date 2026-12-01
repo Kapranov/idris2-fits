@@ -9,4 +9,5 @@ import public Data.FITS.Header
 import public Data.FITS.MEF
 import public Data.FITS.Photometry
 import public Data.FITS.PsfFit
+import public Data.FITS.Region
 import public Data.FITS.WCS
