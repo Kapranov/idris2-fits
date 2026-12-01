@@ -126,6 +126,7 @@ data ColFormat : Type where
   ColVla    : ScalarFormat -> ColFormat          -- TFORM = '1P<T>(maxLen)'
   ColVla64  : ScalarFormat -> ColFormat          -- TFORM = '1Q<T>(maxLen)'
   ColString : (len : Nat) -> ColFormat
+  ColCutout : (width : Nat) -> (height : Nat) -> ScalarFormat -> ColFormat
 
 public export
 ColBool, ColUInt8, ColInt16, ColInt32, ColInt64, ColFloat32, ColFloat64 : ColFormat
@@ -139,11 +140,12 @@ ColFloat64 = ColScalar ScFloat64
 
 public export
 ColType : ColFormat -> Type
-ColType (ColScalar sc)  = ScalarType sc
-ColType (ColVec n sc)   = Vect n (ScalarType sc)
-ColType (ColVla sc)     = List (ScalarType sc)
-ColType (ColVla64 sc)   = List (ScalarType sc)
-ColType (ColString len) = String
+ColType (ColScalar sc)      = ScalarType sc
+ColType (ColVec n sc)       = Vect n (ScalarType sc)
+ColType (ColVla sc)         = List (ScalarType sc)
+ColType (ColVla64 sc)       = List (ScalarType sc)
+ColType (ColString len)     = String
+ColType (ColCutout w h fmt) = Vect h (Vect w (ScalarType fmt))
 
 public export
 record ColDef where
@@ -312,3 +314,13 @@ public export
 data CompressionType : Type where
   Rice1 : (blockSize : Nat) -> CompressionType
   Gzip1 : CompressionType
+
+------------------------------------------------------------------------
+-- 8. TDIMn BINTABLE Multi-Dimensional Cutout Helper
+------------------------------------------------------------------------
+
+-- Emit FITS Standard §7.3.2 TDIMn string '(width,height)' for 2D cutout columns
+public export
+tdimCode : ColFormat -> Maybe String
+tdimCode (ColCutout w h _) = Just ("(" ++ show w ++ "," ++ show h ++ ")")
+tdimCode _                 = Nothing

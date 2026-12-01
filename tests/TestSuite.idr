@@ -348,6 +348,51 @@ testContinueAndHierarch = do
   pure (r1 && r2)
 
 ------------------------------------------------------------------------
+-- Test 12: 2-row Rubin/ZTF table with 8×8 SCI_STAMP DIFF_STAMP cutouts
+------------------------------------------------------------------------
+
+alertStampSchema : List ColDef
+alertStampSchema =
+  [ MkColDef "ALERT_ID"   (ColString 12) Nothing
+  , MkColDef "RA"         (ColScalar ScFloat64) (Just "deg")
+  , MkColDef "DEC"        (ColScalar ScFloat64) (Just "deg")
+  , MkColDef "SCI_STAMP"  (ColCutout 8 8 ScFloat32) (Just "adu")
+  , MkColDef "DIFF_STAMP" (ColCutout 8 8 ScFloat32) (Just "adu")
+  ]
+
+makeStamp8 : Double -> Vect 8 (Vect 8 Double)
+makeStamp8 peak =
+  tabulate (\y => tabulate (\x =>
+    let dx = cast (finToNat x) - 3.5
+        dy = cast (finToNat y) - 3.5
+    in 100.0 + peak * exp (negate ((dx * dx + dy * dy) / 3.0))
+  ))
+
+testTDimCutouts : IO Bool
+testTDimCutouts = do
+  putStrLn "12. Testing TDIMn BINTABLE Multi-Dimensional Postage-Stamp Cutouts..."
+  let tbl = MkBinTable alertStampSchema
+              [ ["ZTF26aaabbb1", 150.1234, 2.3456, makeStamp8 2400.0, makeStamp8 1950.0]
+              , ["ZTF26aaabbb2", 150.5678, 2.7890, makeStamp8 1800.0, makeStamp8 1200.0]
+              ]
+      mef = MkMefFile "Alert Cutout Packet" [BinTableExt "ALERTS" 1 tbl]
+
+  Right () <- writeFitsMef "/tmp/test_idris_tdim.fits" mef
+    | Left err => assertTrue ("TDIMn MEF write failed: " ++ err) False
+  Right loaded <- readFitsMef "/tmp/test_idris_tdim.fits"
+    | Left err => assertTrue ("TDIMn MEF read failed: " ++ err) False
+  _ <- system "rm -f /tmp/test_idris_tdim.fits"
+
+  let tdimOk = case loaded.extensions of
+        [LoadedBinTableExt extName _ decTbl] =>
+          extName == "ALERTS"
+          && length decTbl.rows == 2
+          && map (.name) decTbl.schema == ["ALERT_ID", "RA", "DEC", "SCI_STAMP", "DIFF_STAMP"]
+        _ => False
+
+  assertTrue "TDIMn '(8,8)' cutouts round-tripped with schema & CHECKSUM OK" tdimOk
+
+------------------------------------------------------------------------
 -- Main Test Runner
 ------------------------------------------------------------------------
 

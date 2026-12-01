@@ -317,6 +317,28 @@ parseTForm raw =
                    then Just (ColScalar sc)
                    else Just (ColVec repCount sc)
 
+-- Parse FITS Standard §7.3.2 TDIMn descriptor such as "(16,16)" or "(32, 24)"
+public export
+parseTDim : String -> Maybe (Nat, Nat)
+parseTDim raw =
+  let s = trim raw
+  in case unpack s of
+       ('(' :: rest) =>
+         case reverse rest of
+           (')' :: innerRev) =>
+             let inner = pack (reverse innerRev)
+                 (wPart, afterComma) = break (== ',') (unpack inner)
+             in case afterComma of
+                  (',' :: hChars) => do
+                    wInt <- parseInteger (trim (pack wPart))
+                    hInt <- parseInteger (trim (pack hChars))
+                    if wInt > 0 && hInt > 0
+                      then Just (cast wInt, cast hInt)
+                      else Nothing
+                  _ => Nothing
+           _ => Nothing
+       _ => Nothing
+
 public export
 parseSchema : Nat -> List (String, String) -> Either String (List ColDef)
 parseSchema nFields cards = go 1 nFields []
@@ -329,7 +351,15 @@ parseSchema nFields cards = go 1 nFields []
             | Nothing => Left ("Missing TTYPE" ++ nStr)
           Just tformStr = lookupStr ("TFORM" ++ nStr) cards
             | Nothing => Left ("Missing TFORM" ++ nStr)
-          Just cFmt = parseTForm tformStr
+          Just baseFmt = parseTForm tformStr
             | Nothing => Left ("Unsupported TFORM" ++ nStr ++ ": " ++ tformStr)
           cUnit = lookupStr ("TUNIT" ++ nStr) cards
-      in go (S idx) rem (MkColDef cName cFmt cUnit :: acc)
+      in case (baseFmt, lookupStr ("TDIM" ++ nStr) cards) of
+           (ColVec rep sc, Just tdimStr) =>
+             case parseTDim tdimStr of
+               Just (w, h) =>
+                 if w * h == rep
+                   then go (S idx) rem (MkColDef cName (ColCutout w h sc) cUnit :: acc)
+                   else Left ("TDIM" ++ nStr ++ " (" ++ show w ++ "x" ++ show h ++ ") mismatches TFORM" ++ nStr ++ " length " ++ show rep)
+               Nothing => Left ("Invalid TDIM" ++ nStr ++ " value: " ++ tdimStr)
+           _ => go (S idx) rem (MkColDef cName baseFmt cUnit :: acc)

@@ -223,6 +223,7 @@ tformCode (ColVla sc)     Nothing   = "1P" ++ scalarChar sc
 tformCode (ColVla sc)     (Just mx) = "1P" ++ scalarChar sc ++ "(" ++ show mx ++ ")"
 tformCode (ColVla64 sc)   Nothing   = "1Q" ++ scalarChar sc
 tformCode (ColVla64 sc)   (Just mx) = "1Q" ++ scalarChar sc ++ "(" ++ show mx ++ ")"
+tformCode (ColCutout w h fmt) _     = show (w * h) ++ scalarChar fmt
 
 public export
 scalarByteWidth : ScalarFormat -> Int
@@ -236,11 +237,12 @@ scalarByteWidth ScFloat64 = 8
 
 public export
 colByteWidth : ColFormat -> Int
-colByteWidth (ColScalar sc)  = scalarByteWidth sc
-colByteWidth (ColVec n sc)   = cast n * scalarByteWidth sc
-colByteWidth (ColVla _)      = 8
-colByteWidth (ColVla64 _)    = 16
-colByteWidth (ColString len) = cast len
+colByteWidth (ColScalar sc)      = scalarByteWidth sc
+colByteWidth (ColVec n sc)       = cast n * scalarByteWidth sc
+colByteWidth (ColVla _)          = 8
+colByteWidth (ColVla64 _)        = 16
+colByteWidth (ColString len)     = cast len
+colByteWidth (ColCutout w h fmt) = cast (w * h) * scalarByteWidth fmt
 
 public export
 rowByteWidth : List ColDef -> Int
@@ -562,6 +564,34 @@ readHeapSlice buf heapBase nelem relOff sc =
     then pure []
     else readScalarListBE buf (heapBase + relOff) (cast nelem) sc
 
+-- Helper to write a 2D Vect h (Vect w a) row-by-row into a Buffer
+writeCutoutBE : Buffer -> Int -> (sc : ScalarFormat) -> List (Vect w (ScalarType sc)) -> IO Int
+writeCutoutBE _ off _ [] = pure off
+writeCutoutBE buf off sc (row :: rows) = do
+  nextOff <- writeRowElems off (toList row)
+  writeCutoutBE buf nextOff sc rows
+  where
+    writeRowElems : Int -> List (ScalarType sc) -> IO Int
+    writeRowElems curOff [] = pure curOff
+    writeRowElems curOff (v :: vs) = do
+      nextOff <- writeScalarBE buf curOff sc v
+      writeRowElems nextOff vs
+
+-- Helper to read a 2D Vect h (Vect w a) row-by-row from a Buffer
+readCutoutBE : Buffer -> Int -> (w : Nat) -> (h : Nat) -> (sc : ScalarFormat) -> IO (Vect h (Vect w (ScalarType sc)), Int)
+readCutoutBE _ off _ Z _ = pure ([], off)
+readCutoutBE buf off w (S remH) sc = do
+  (row, nextOff) <- readRowElems off w
+  (restRows, finalOff) <- readCutoutBE buf nextOff w remH sc
+  pure (row :: restRows, finalOff)
+  where
+    readRowElems : Int -> (remW : Nat) -> IO (Vect remW (ScalarType sc), Int)
+    readRowElems curOff Z = pure ([], curOff)
+    readRowElems curOff (S k) = do
+      (v, nextOff) <- readScalarBE buf curOff sc
+      (vs, endOff) <- readRowElems nextOff k
+      pure (v :: vs, endOff)
+
 public export
 writeCellVlaBE : Buffer -> (heapBase : Int) -> (mainOff : Int) -> (relHeapOff : Int)
               -> (fmt : ColFormat) -> ColType fmt -> IO (Int, Int)
@@ -575,6 +605,9 @@ writeCellVlaBE buf _ off heapOff (ColString len) str = do
   let padded = if length str >= len then substr 0 len str else padRight len ' ' str
   setString buf off padded
   pure (off + cast len, heapOff)
+writeCellVlaBE buf _ mainOff relHeapOff (ColCutout _ _ sc) grid = do
+  nextOff <- writeCutoutBE buf mainOff sc (toList grid)
+  pure (nextOff, relHeapOff)
 writeCellVlaBE buf heapBase off heapOff (ColVla sc) elems = do
   let nelem : Bits32 = cast (length elems)
       hOff  : Bits32 = cast heapOff
@@ -598,6 +631,8 @@ readCellVlaBE buf _ off (ColVec n sc)   = readScalarVectBE buf off n sc
 readCellVlaBE buf _ off (ColString len) = do
   raw <- getString buf off (cast len)
   pure (trim raw, off + cast len)
+readCellVlaBE buf _ mainOff (ColCutout w h sc) =
+  readCutoutBE buf mainOff w h sc
 readCellVlaBE buf heapBase off (ColVla sc) = do
   nelemWord  <- readBits32BE buf off
   relOffWord <- readBits32BE buf (off + 4)

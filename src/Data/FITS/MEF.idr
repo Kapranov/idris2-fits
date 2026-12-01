@@ -74,10 +74,13 @@ buildColumnCardsVla idx (c :: cs) maxLens =
       base = [ makeStringCard ("TTYPE" ++ nStr) c.name ("Column " ++ nStr ++ " name")
              , makeStringCard ("TFORM" ++ nStr) (tformCode c.fmt curMax) ("Column " ++ nStr ++ " FITS format")
              ]
+      tdimCard = case tdimCode c.fmt of
+        Just dimStr => [ makeStringCard ("TDIM" ++ nStr) dimStr ("Column " ++ nStr ++ " array dimensions") ]
+        Nothing     => []
       uCard = case c.unit of
         Just u  => [ makeStringCard ("TUNIT" ++ nStr) u ("Column " ++ nStr ++ " physical unit") ]
         Nothing => []
-  in base ++ uCard ++ buildColumnCardsVla (S idx) cs tailMax
+  in base ++ tdimCard ++ uCard ++ buildColumnCardsVla (S idx) cs tailMax
 
 createCubeDataBuffer : {w, h, d : Nat} -> FitsCube w h d a -> IO (Maybe (Buffer, Int))
 createCubeDataBuffer {w} {h} {d} cube = do
