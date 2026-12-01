@@ -320,6 +320,34 @@ testSpectralCube = do
   assertTrue "3D Cube (4x4x3) CHECKSUM, SpectralAxis, & white-light collapse OK" cubeOk
 
 ------------------------------------------------------------------------
+-- Test 11: FITS CONTINUE long strings & ESO HIERARCH hierarchical keywords
+------------------------------------------------------------------------
+
+testContinueAndHierarch : IO Bool
+testContinueAndHierarch = do
+  putStrLn "11. Testing FITS v4.0 CONTINUE Long Strings & ESO HIERARCH Headers..."
+  let longProv = "Reduced with idris2-fits v0.1.0 pipeline on 'M31_FIELD_04' using darks, flats, and Gaia DR3 astrometric calibration frames."
+      cards =
+        [ makeCard "SIMPLE" "T" "Conforms to FITS standard"
+        , makeCard "BITPIX" "8" "Array data type"
+        , makeCard "NAXIS"  "0" "No primary data array"
+        , makeStringCard "LONGSTRN" "OGIP 1.0" "The OGIP long string convention may be used"
+        ]
+        ++ makeLongStringCards "PROVENANCE" longProv "Full reduction pipeline provenance"
+        ++ makeLongStringCards "HIERARCH ESO INS FILT1 NAME" "R_SPECIAL_WIDE_BAND_FILTER_ID_42" "ESO VLT filter identifier"
+        ++ [ makeHierarchCard "ESO DET DIT" "120.5" "Detector integration time (s)"
+           , fitCard "END"
+           ]
+      parsed = parseAllHeaderCards cards
+      provOk = lookupHierarch "PROVENANCE" parsed == Just longProv
+      filtOk = lookupHierarch "ESO INS FILT1 NAME" parsed == Just "R_SPECIAL_WIDE_BAND_FILTER_ID_42"
+            && lookupStr "HIERARCH ESO INS FILT1 NAME" parsed == Just "R_SPECIAL_WIDE_BAND_FILTER_ID_42"
+      ditOk  = lookupHierarch "ESO DET DIT" parsed == Just "120.5"
+  r1 <- assertTrue "FITS v4.0 CONTINUE reassembled 125-char string with quotes" provOk
+  r2 <- assertTrue "ESO HIERARCH string + numeric cards parsed accurately" (filtOk && ditOk)
+  pure (r1 && r2)
+
+------------------------------------------------------------------------
 -- Main Test Runner
 ------------------------------------------------------------------------
 
@@ -328,16 +356,17 @@ main = do
   putStrLn "============================================================"
   putStrLn "  idris2-fits Automated Verification Suite"
   putStrLn "============================================================"
-  t1 <- testIeee754
-  t2 <- testTanSipWcs
-  t3 <- testRiceBitstream
-  t4 <- testTileCompressedFits
-  t5 <- testMefVla
-  t6 <- testDetectionAndCatalog
-  t7 <- testGalacticAndEcliptic
-  t8 <- testAsciiTable
-  t9 <- testCrowdedPsfDeblend
+  t1  <- testIeee754
+  t2  <- testTanSipWcs
+  t3  <- testRiceBitstream
+  t4  <- testTileCompressedFits
+  t5  <- testMefVla
+  t6  <- testDetectionAndCatalog
+  t7  <- testGalacticAndEcliptic
+  t8  <- testAsciiTable
+  t9  <- testCrowdedPsfDeblend
   t10 <- testSpectralCube
+  t11 <- testContinueAndHierarch
   putStrLn "============================================================"
   if t1 && t2 && t3 && t4 && t5 && t6 && t7
     then putStrLn "ALL TESTS PASSED!"

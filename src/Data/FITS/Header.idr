@@ -8,8 +8,116 @@ import Data.FITS.Types
 import Data.FITS.Binary
 
 ------------------------------------------------------------------------
--- 1. 80-Byte FITS Card & HDU Header Extraction
+-- 1. 80-Byte FITS Card Parser (with FITS v4.0 CONTINUE & ESO HIERARCH)
 ------------------------------------------------------------------------
+
+
+-- Parse a FITS single-quoted string starting at the opening quote, unescaping '' -> '
+-- Returns (unescapedString, hadClosingQuote)
+parseFitsQuoted : List Char -> List Char -> (String, Bool)
+parseFitsQuoted [] acc = (pack (reverse acc), False)
+parseFitsQuoted ('\'' :: '\'' :: rest) acc = parseFitsQuoted rest ('\'' :: acc)
+parseFitsQuoted ('\'' :: _) acc = (pack (reverse acc), True)
+parseFitsQuoted (c :: rest) acc = parseFitsQuoted rest (c :: acc)
+
+-- Strip inline '/ comment' outside single quotes for unquoted values
+stripInlineComment : List Char -> List Char -> String
+stripInlineComment [] acc = trim (pack (reverse acc))
+stripInlineComment ('/' :: _) acc = trim (pack (reverse acc))
+stripInlineComment (c :: cs) acc = stripInlineComment cs (c :: acc)
+
+-- Parse the right-hand side of '=' into (parsedValue, isQuotedString)
+parseRhsValue : String -> (String, Bool)
+parseRhsValue rhsRaw =
+  let trimmed = trim rhsRaw
+  in case unpack trimmed of
+       ('\'' :: rest) =>
+         let (strVal, _) = parseFitsQuoted rest []
+         in (strVal, True)
+       chars =>
+         (stripInlineComment chars [], False)
+
+-- Check if a 80-byte card is a FITS v4.0 CONTINUE card (bytes 1..8 = "CONTINUE", bytes 9..10 = "  ")
+parseContinueCard : String -> Maybe String
+parseContinueCard card80 =
+  let kw = substr 0 8 card80
+      sep = substr 8 2 card80
+  in if kw == "CONTINUE" && sep == "  "
+       then
+         let rhs = trim (substr 10 70 card80)
+         in case unpack rhs of
+              ('\'' :: rest) => Just (fst (parseFitsQuoted rest []))
+              _              => Nothing
+       else Nothing
+
+-- Strip trailing '&' continuation marker if present
+stripAmpersand : String -> (String, Bool)
+stripAmpersand s =
+  case reverse (unpack s) of
+    ('&' :: revRest) => (pack (reverse revRest), True)
+    _                => (s, False)
+
+-- Consume consecutive CONTINUE cards while string ends with '&'
+collectContinuedString : String -> List String -> (String, List String)
+collectContinuedString curStr remCards =
+  let (stripped, hasAmp) = stripAmpersand curStr
+  in if not hasAmp
+       then (curStr, remCards)
+       else case remCards of
+         [] => (stripped, [])
+         (nextCard :: rest) =>
+           case parseContinueCard nextCard of
+             Nothing => (stripped, remCards)
+             Just contStr =>
+               let (tailJoined, finalRem) = collectContinuedString contStr rest
+               in (stripped ++ tailJoined, finalRem)
+
+-- Split a HIERARCH card payload (bytes 9..80) at the first '=' outside quotes
+splitHierarchEq : List Char -> Bool -> List Char -> Maybe (String, String)
+splitHierarchEq [] _ _ = Nothing
+splitHierarchEq ('\'' :: cs) inQ acc = splitHierarchEq cs (not inQ) ('\'' :: acc)
+splitHierarchEq ('=' :: cs) False acc = Just (trim (pack (reverse acc)), pack cs)
+splitHierarchEq (c :: cs) inQ acc = splitHierarchEq cs inQ (c :: acc)
+
+-- Parse a single logical header entry (consuming any trailing CONTINUE cards)
+parseLogicalCard : String -> List String -> (Maybe (String, String), List String)
+parseLogicalCard card80 restCards =
+  let kw8 = trim (substr 0 8 card80)
+  in if kw8 == "" || kw8 == "COMMENT" || kw8 == "HISTORY" || kw8 == "CONTINUE"
+       then (Nothing, restCards)
+       else if kw8 == "HIERARCH"
+         then
+           let payload = substr 9 71 card80
+           in case splitHierarchEq (unpack payload) False [] of
+                Nothing => (Nothing, restCards)
+                Just (hierName, rhsRaw) =>
+                  let (val, isStr) = parseRhsValue rhsRaw
+                      fullKey      = "HIERARCH " ++ hierName
+                  in if isStr
+                       then
+                         let (joined, rem) = collectContinuedString val restCards
+                         in (Just (fullKey, joined), rem)
+                       else (Just (fullKey, val), restCards)
+         else if substr 8 2 card80 /= "= "
+           then (Nothing, restCards)
+           else
+             let rhsRaw       = substr 10 70 card80
+                 (val, isStr) = parseRhsValue rhsRaw
+             in if isStr
+                  then
+                    let (joined, rem) = collectContinuedString val restCards
+                    in (Just (kw8, joined), rem)
+                  else (Just (kw8, val), restCards)
+
+-- Parse a list of raw 80-character header cards into (KEY, VALUE) pairs
+public export
+parseAllHeaderCards : List String -> List (String, String)
+parseAllHeaderCards [] = []
+parseAllHeaderCards (c :: cs) =
+  let (entry, rem) = parseLogicalCard c cs
+  in case entry of
+       Just kv => kv :: parseAllHeaderCards rem
+       Nothing => parseAllHeaderCards rem
 
 public export
 stripQuotes : String -> String
@@ -48,22 +156,30 @@ parseCard card =
            else Nothing
 
 public export
-extractHduHeader : Buffer -> Int -> Int -> IO (Either String (List (String, String), Int))
-extractHduHeader buf hduStart totalBytes = go hduStart []
+extractHduHeader : Buffer -> (startOff : Int) -> (fileBytes : Int) -> IO (Either String (List (String, String), Int))
+extractHduHeader buf startOff fileBytes = readBlocks startOff []
   where
-    go : Int -> List (String, String) -> IO (Either String (List (String, String), Int))
-    go off acc =
-      if off + 80 > totalBytes
-        then pure (Left "Unexpected EOF while reading FITS header")
+    readCardsInBlock : Int -> Int -> List String -> IO (Either String (Either (List String) (List (String, String), Int)))
+    readCardsInBlock blockOff cardIdx revCards =
+      if cardIdx >= 36
+        then pure (Right (Left revCards))
         else do
-          cardStr <- getString buf off 80
-          case parseCard cardStr of
-            Just ("END", _) =>
-              let hdrLen    = (off + 80) - hduStart
-                  dataStart = hduStart + paddedSize hdrLen
-              in pure (Right (reverse acc, dataStart))
-            Just kv => go (off + 80) (kv :: acc)
-            Nothing => go (off + 80) acc
+          let cardOff = blockOff + cardIdx * 80
+          cardStr <- getString buf cardOff 80
+          if trim (substr 0 8 cardStr) == "END"
+            then pure (Right (Right (parseAllHeaderCards (reverse revCards), blockOff + 2880)))
+            else readCardsInBlock blockOff (cardIdx + 1) (cardStr :: revCards)
+
+    readBlocks : Int -> List String -> IO (Either String (List (String, String), Int))
+    readBlocks blockOff revCards =
+      if blockOff + 2880 > fileBytes
+        then pure (Left "Unexpected EOF while scanning FITS header for END card")
+        else do
+          res <- readCardsInBlock blockOff 0 revCards
+          case res of
+            Left err                  => pure (Left err)
+            Right (Left nextRevCards) => readBlocks (blockOff + 2880) nextRevCards
+            Right (Right done)        => pure (Right done)
 
 ------------------------------------------------------------------------
 -- 2. Typed Keyword Lookups
@@ -71,7 +187,7 @@ extractHduHeader buf hduStart totalBytes = go hduStart []
 
 public export
 lookupStr : String -> List (String, String) -> Maybe String
-lookupStr k cards = map stripQuotes (lookup k cards)
+lookupStr k cards = map trim (lookup k cards)
 
 public export
 lookupInt : String -> List (String, String) -> Maybe Int
@@ -80,6 +196,18 @@ lookupInt k cards = lookup k cards >>= parseInteger
 public export
 lookupDouble : String -> List (String, String) -> Maybe Double
 lookupDouble k cards = lookup k cards >>= parseDouble
+
+-- Look up a HIERARCH keyword either with or without the "HIERARCH " prefix
+public export
+lookupHierarch : String -> List (String, String) -> Maybe String
+lookupHierarch key cards =
+  let clean = trim key
+  in case lookup clean cards of
+       Just v  => Just v
+       Nothing =>
+         if isPrefixOf "HIERARCH " clean
+           then lookup (trim (substr 9 (length clean) clean)) cards
+           else lookup ("HIERARCH " ++ clean) cards
 
 ------------------------------------------------------------------------
 -- 3. 2D WCS & TAN-SIP Polynomial Distortion Header Parser

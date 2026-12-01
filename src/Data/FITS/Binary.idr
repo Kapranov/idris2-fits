@@ -130,6 +130,77 @@ buildCubeWcsCards (Just w) (Just sp) =
      ++ buildSpectralCards sp
 
 ------------------------------------------------------------------------
+-- 1b. FITS v4.0 CONTINUE Long-String & ESO HIERARCH Card Formatters
+------------------------------------------------------------------------
+
+escapeFitsQuotes : String -> String
+escapeFitsQuotes s = pack (concatMap (\c => if c == '\'' then ['\'', '\''] else [c]) (unpack s))
+
+-- Split an unescaped string into chunks whose escaped length + trailing '&' fits within maxChunk chars
+splitEscapedChunks : (maxChunk : Nat) -> String -> List String
+splitEscapedChunks maxChunk raw = go (unpack raw) [] 0 []
+  where
+    go : List Char -> List Char -> Nat -> List String -> List String
+    go [] curRev _ acc = reverse (pack (reverse curRev) :: acc)
+    go (c :: cs) curRev curEscLen acc =
+      let charEscLen : Nat = if c == '\'' then 2 else 1
+      in if curEscLen + charEscLen > maxChunk && curEscLen > 0
+           then go (c :: cs) [] 0 (pack (reverse curRev) :: acc)
+           else go cs (c :: curRev) (curEscLen + charEscLen) acc
+
+formatContinueTail : List String -> String -> List String
+formatContinueTail [] _ = []
+formatContinueTail [lastPart] comment =
+  let escLast = escapeFitsQuotes lastPart
+      base    = "CONTINUE  '" ++ escLast ++ "'"
+      full    = if comment == "" then base else base ++ " / " ++ comment
+  in [fitCard full]
+formatContinueTail (part :: rest) comment =
+  let escPart = escapeFitsQuotes part
+      card    = fitCard ("CONTINUE  '" ++ escPart ++ "&'")
+  in card :: formatContinueTail rest comment
+
+-- Format a string keyword using standard 8-char or HIERARCH prefix, automatically
+-- wrapping across FITS v4.0 CONTINUE cards if the value exceeds 68 characters
+public export
+makeLongStringCards : (key : String) -> (val : String) -> (comment : String) -> List String
+makeLongStringCards key val comment =
+  let cleanKey    = trim key
+      hasHierPfx  = isPrefixOf "HIERARCH " (toUpper cleanKey)
+      bareKey     = if hasHierPfx then trim (substr 9 (length cleanKey) cleanKey) else cleanKey
+      hasHierChar = any (\c => c == ' ' || c == '.') (unpack bareKey)
+      isHier      = hasHierPfx || length bareKey > 8 || hasHierChar
+      cardPrefix  = if isHier
+                      then "HIERARCH " ++ bareKey ++ " = "
+                      else substr 0 8 (padRight 8 ' ' (toUpper bareKey)) ++ "= "
+      firstMax : Nat = if length cardPrefix + 3 < 80 then minus 77 (length cardPrefix) else 20
+      escFull     = escapeFitsQuotes val
+  in if length cardPrefix + length escFull + 2 <= 80
+       then
+         let base = cardPrefix ++ "'" ++ escFull ++ "'"
+             full = if comment == "" then base else base ++ " / " ++ comment
+         in [fitCard full]
+       else
+         case splitEscapedChunks firstMax val of
+           [] => [fitCard (cardPrefix ++ "''")]
+           [single] =>
+             let base = cardPrefix ++ "'" ++ escapeFitsQuotes single ++ "'"
+                 full = if comment == "" then base else base ++ " / " ++ comment
+             in [fitCard full]
+           (firstPart :: restParts) =>
+             let firstCard = fitCard (cardPrefix ++ "'" ++ escapeFitsQuotes firstPart ++ "&'")
+             in firstCard :: formatContinueTail restParts comment
+
+-- Format a numeric or boolean ESO HIERARCH card (e.g. HIERARCH ESO DET DIT = 120.5 / comment)
+public export
+makeHierarchCard : (hierKey : String) -> (rawVal : String) -> (comment : String) -> String
+makeHierarchCard hierKey rawVal comment =
+  let cardPrefix = "HIERARCH " ++ trim hierKey ++ " = "
+      base       = cardPrefix ++ trim rawVal
+      full       = if comment == "" then base else base ++ " / " ++ comment
+  in fitCard full
+
+------------------------------------------------------------------------
 -- 2. Column Formats & Byte Width Calculations
 ------------------------------------------------------------------------
 
