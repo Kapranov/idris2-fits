@@ -17,5 +17,6 @@ modules = Data.FITS
         , Data.FITS.MEF
         , Data.FITS.Photometry
         , Data.FITS.PsfFit
+        , Data.FITS.RandomGroups
         , Data.FITS.Region
         , Data.FITS.WCS

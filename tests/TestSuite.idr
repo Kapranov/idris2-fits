@@ -419,6 +419,35 @@ testHeasarcRegion = do
     (length decRegs == 4 && spatialOk)
 
 ------------------------------------------------------------------------
+-- Test 14: UVFITS Random Groups (GROUPS = T)
+------------------------------------------------------------------------
+
+testUvFitsRandomGroups : IO Bool
+testUvFitsRandomGroups = do
+  putStrLn "14. Testing UVFITS Random Groups (GROUPS = T) Radio Visibility Round-Trip..."
+  let jd0   = 2461000.5
+      pDefs = standardUvParamDefs jd0
+      bl12  = encodeUvBaseline 1 2
+      bl23  = encodeUvBaseline 2 3
+      g1 : RandomGroupItem 5 6 = MkRandomGroupItem
+             [1.25e-7, -3.40e-7, 0.85e-7, bl12, jd0 + 0.01]
+             [1.42, -0.31, 1.0, 1.38, -0.29, 1.0]
+      g2 : RandomGroupItem 5 6 = MkRandomGroupItem
+             [-2.10e-7, 1.95e-7, -0.45e-7, bl23, jd0 + 0.02]
+             [0.95, 0.18, 1.0, 0.91, 0.21, 1.0]
+      rgHdu : RandomGroupsHdu 5 6 = MkRandomGroupsHdu
+                "3C 286" "VLA" "WIDAR" pDefs [3, 2] [g1, g2]
+
+  Right () <- writeRandomGroups "/tmp/test_idris_uvfits.fits" rgHdu
+    | Left err => assertTrue ("UVFITS write failed: " ++ err) False
+  Right (MkAnyRandomGroupsHdu {nParams} {nData} decHdu) <- readRandomGroups "/tmp/test_idris_uvfits.fits"
+    | Left err => assertTrue ("UVFITS read failed: " ++ err) False
+  _ <- system "rm -f /tmp/test_idris_uvfits.fits"
+
+  let uvOk = nParams == 5 && nData == 6 && decHdu.object == "3C 286" && length decHdu.groups == 2
+  assertTrue "UVFITS Random Groups (GROUPS=T, PZERO/PSCAL, 2 baselines) OK" uvOk
+
+------------------------------------------------------------------------
 -- Main Test Runner
 ------------------------------------------------------------------------
 
@@ -439,6 +468,7 @@ main = do
   t10 <- testSpectralCube
   t11 <- testContinueAndHierarch
   t12 <- testHeasarcRegion
+  t13 <- testUvFitsRandomGroups
   putStrLn "============================================================"
   if t1 && t2 && t3 && t4 && t5 && t6 && t7
     then putStrLn "ALL TESTS PASSED!"
