@@ -1,38 +1,19 @@
 # idris2-fits
 
-A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image Transport System) I/O, **WCS / TAN-SIP** astrometry, multi-frame celestial coordinate conversions (**ICRS \(\leftrightarrow\) Galactic \(\leftrightarrow\) Ecliptic**), **Multi-Extension FITS (`MEF`)**, **Variable-Length Arrays (`1P` / `1Q`)**, **Tile-Compressed Images (`ZIMAGE = T` with `RICE_1` and `GZIP_1`)**, **Seaman–Pence `DATASUM` / `CHECKSUM`** verification, and **2D Source Detection & Aperture Photometry**.
+A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image Transport System) I/O, **WCS / TAN-SIP** astrometry, multi-frame celestial coordinate conversions (**ICRS $\leftrightarrow$ Galactic $\leftrightarrow$ Ecliptic**), **Multi-Extension FITS (`MEF`)**, **3D Spectral / IFU Data Cubes (`NAXIS = 3`)**, **Variable-Length Arrays (`1P` / `1Q`)**, **`TDIMn` Multi-Dimensional Cutouts**, **FITS ASCII Tables (`XTENSION = 'TABLE'`)**, **HEASARC / CIAO / DS9 Spatial `REGION` Masks**, **UVFITS Random Groups (`GROUPS = T`)**, **FITS v4.0 `CONTINUE` & ESO `HIERARCH` Headers**, **Tile-Compressed Images (`ZIMAGE = T` with `RICE_1` and `GZIP_1`)**, **Seaman–Pence `DATASUM` / `CHECKSUM`** verification, **2D Source Detection & Aperture Photometry**, and **Crowded-Field Levenberg–Marquardt PSF Photometry**.
 
 ---
 
-## Features
-
-* **Compile-Time Dimensionality & Pixel Types (`Data.FITS.Types`, `Data.FITS.Binary`)**
-  * Type-indexed `FitsImage width height a` backed by `Vect height (Vect width a)`.
-  * Full big-endian IEEE 754 and integer support for all five standard `BITPIX` formats (`8`, `16`, `32`, `-32`, `-64`).
-* **Seaman–Pence 32-Bit Checksums (`Data.FITS.Checksum`)**
-  * Automatic 1's complement `DATASUM` and ASCII-encoded `CHECKSUM` generation on write and verification on read (`verifyHduChecksums`).
-* **2D World Coordinate Systems & Multi-Frame Astrometry (`Data.FITS.WCS`)**
-  * Forward (`pixelToWorld`) and inverse (`worldToPixel`) gnomonic `TAN` projections with `CDELT` or full `CD` rotation/skew matrices.
-  * **Spitzer `TAN-SIP` polynomial distortion** forward evaluation and Newton–Raphson inversion.
-  * Official IAU J2000 spherical conversions between **ICRS `(RA, Dec)`**, **Galactic `(l, b)`**, and **Mean Ecliptic `(λ, β)`** (`icrsToGalactic`, `galacticToIcrs`, `icrsToEcliptic`, `eclipticToIcrs`, `galacticToEcliptic`, `eclipticToGalactic`).
-* **Multi-Extension FITS & VLA Binary Tables (`Data.FITS.MEF`, `Data.FITS.Header`)**
-  * Read and write multi-HDU files containing `IMAGE` extensions and schema-typed `BINTABLE` extensions (`BinRow schema`).
-  * Supports scalar, fixed-vector (`Vect n a`), fixed-string, 32-bit Variable-Length Array (`1P<T>`), and 64-bit Variable-Length Array (`1Q<T>`) heap columns.
-* **Tile-Compressed Image Extensions (`Data.FITS.Compress`)**
-  * Pure-Idris lossless CFITSIO **`RICE_1`** adaptive Golomb-Rice compressor/decompressor (`BytePix1`, `BytePix2`, `BytePix4`).
-  * RFC 1952 **`GZIP_1`** tile compression for integer and floating-point images (`ZIMAGE = T`).
-* **2D Source Detection, Aperture Photometry & Catalog Export (`Data.FITS.Photometry`)**
-  * Matched-filter 2D Gaussian PSF peak detector (`detectSources`) with 8-connected local-maximum search, sharpness filtering (cosmic-ray rejection), and non-maximum suppression.
-  * Iterative 2D flux-weighted centroiding (`centroid2D`), κσ-clipped circular sky annulus background estimation (`estimateAnnulusSky`), and sub-pixel circular aperture photometry (`measureSource`).
-  * Direct export of `List PhotometryResult` into a verified 17-column FITS `BINTABLE` catalog (`EXTNAME = 'PHOT_CATALOG'`).
-* **FITS ASCII Tables (`Data.FITS.AsciiTable`)**
-  * Type-safe `XTENSION = 'TABLE'` reader and writer (`AsciiTable`, `AsciiTableExt`, `LoadedAsciiTableExt`) with automatic 1-based `TBCOLn` layout, Fortran `TFORMn` (`Aw`, `Iw`, `Fw.d`, `Ew.d`, `Dw.d`) formatting, and FITS Standard §7.2 space (`0x20`) block padding.
-  * Export photometry catalogs in human-readable ASCII format via `writePhotometryAsciiCatalog`.
-* **Crowded-Field 2D Gaussian PSF Photometry (`Data.FITS.PsfFit`)**
-  * Connected-component blend grouping (`groupBlendedSources`) + simultaneous multi-star Levenberg–Marquardt optimization (`fitPsfCatalog`, `extractPsfSources`) with analytic Jacobians and covariance error estimation.
-  * Export deblended PSF catalogs to a verified 22-column FITS `BINTABLE` (`EXTNAME = 'PSF_CATALOG'`) via `writePsfCatalog`.
-* **3D Spectral / IFU Data Cubes (`Data.FITS.Types`, `Data.FITS.MEF`)**
-  * Compile-time dimension-checked `FitsCube width height depth a` (`NAXIS = 3`, `CubeExt`, `LoadedCubeExt`) with 3D `SpectralAxis` (`CTYPE3`/`CRPIX3`/`CRVAL3`/`CDELT3`/`CUNIT3`) metadata, channel extraction (`extractCubeSlice`), and white-light collapsed projection (`collapseCubeSum`).
+* **FITS v4.0 `CONTINUE` Long Strings & ESO `HIERARCH` Headers (`Data.FITS.Header`, `Data.FITS.Binary`)**
+  * Automatic wrapping and reassembly of >68-character strings across `CONTINUE` cards (`makeLongStringCards`, `parseAllHeaderCards`) with single-quote escaping (`''` $\leftrightarrow$ `'`).
+  * Full support for multi-token ESO `HIERARCH` keywords (`makeHierarchCard`, `lookupHierarch`).
+* **`TDIMn` Multi-Dimensional BINTABLE Cutouts (`Data.FITS.Types`, `Data.FITS.Binary`, `Data.FITS.Header`)**
+  * Compile-time dimension-checked 2D cutout columns (`ColCutout width height fmt`) backed by `Vect height (Vect width a)` with automatic `TDIMn = '(w,h)'` emission (`tdimCode`) and decoding (`parseTDim`).
+* **HEASARC / CIAO / DS9 Spatial Regions (`Data.FITS.Region`)**
+  * Type-safe `EXTNAME = 'REGION'` binary table reader and writer (`FitsRegion`, `writeRegionFile`, `readRegionFile`, `regionExtension`) supporting `CIRCLE`, `ANNULUS`, `ELLIPSE`, `BOX`, `POLYGON`, `POINT`, and `PIE` shapes with `!` exclusion masks (`1PD` VLA columns).
+  * Pure-Idris 2D geometric point-in-region evaluator (`pointInShape`, `pointInRegions`) for spatial image masking and catalog filtering.
+* **UVFITS Random Groups (`Data.FITS.RandomGroups`)**
+  * FITS Standard §6 `GROUPS = T` primary HDU reader and writer (`RandomGroupsHdu`, `writeRandomGroups`, `readRandomGroups`) with `PTYPEn`/`PSCALn`/`PZEROn` parameter scaling (`standardUvParamDefs`) and AIPS antenna baseline encoding (`encodeUvBaseline`, `decodeUvBaseline`).
 
 ---
 
@@ -41,29 +22,31 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
 ```text
 idris2-fits/
 ├── examples
-│   └── PipelineDemo.idr
+│   └── PipelineDemo.idr
 ├── idris2-fits.ipkg
 ├── LICENSE
 ├── Makefile
 ├── README.md
 ├── src
-│   └── Data
-│       ├── FITS
-│       │   ├── AsciiTable.idr
-│       │   ├── Binary.idr
-│       │   ├── Checksum.idr
-│       │   ├── Compress.idr
-│       │   ├── Header.idr
-│       │   ├── MEF.idr
-│       │   ├── Photometry.idr
-│       │   ├── PsfFit.idr
-│       │   ├── Types.idr
-│       │   └── WCS.idr
-│       └── FITS.idr
+│   └── Data
+│       ├── FITS
+│       │   ├── AsciiTable.idr
+│       │   ├── Binary.idr
+│       │   ├── Checksum.idr
+│       │   ├── Compress.idr
+│       │   ├── Header.idr
+│       │   ├── MEF.idr
+│       │   ├── Photometry.idr
+│       │   ├── PsfFit.idr
+│       │   ├── RandomGroups.idr
+│       │   ├── Region.idr
+│       │   ├── Types.idr
+│       │   └── WCS.idr
+│       └── FITS.idr
 └── tests
     └── TestSuite.idr
 
-5 directories, 17 files
+5 directories, 19 files
 ```
 
 ---
@@ -110,6 +93,16 @@ idris2 -p idris2-fits --exec main examples/PipelineDemo.idr
 ---
 
 ## Usage Examples
+
+The Idris FITS library supports astronomical data handling, including source detection, coordinate transforms, and catalog exports. Examples of common operations are outlined below:
+
+* **Blind 2D Source Detection & Catalog Export:** Extract PSF peaks, perform photometry, and export to FITS `BINTABLE` or ASCII tables using functions like `extractSources`, `writePhotometryCatalog`, and `writePhotometryAsciiCatalog`.
+* **Crowded-Field PSF Photometry:** Jointly fit overlapping stars via Levenberg-Marquardt with `extractPsfSources` and `writePsfCatalog`.
+* **Multi-Frame Coordinate Transformations:** Convert ICRS coordinates to Galactic or J2000 Ecliptic frames using `icrsToGalactic` and `icrsToEcliptic`.
+* **Tile-Compressed FITS & Data Cubes:** Handle compressed frames (`writeCompressedImage`) and 3D spectral or IFU data cubes (`collapseCubeSum`, `writeFitsMef`).
+* **Cutouts, Regions & Radio Visibilities:** Build schema cutouts (`ColCutout`), generate HEASARC/CIAO/DS9 `REGION` masks, and manage UVFITS random groups.
+
+*For complete Idris source code implementations for each of these examples, please refer to the full code blocks in the package repository.*
 
 ### 1. Blind 2D Source Detection, Photometry & Catalog Export
 
@@ -164,29 +157,124 @@ loadCompressed : IO (Either String (AnyFitsImage, String, Int))
 loadCompressed = readCompressedImage "compressed_frame.fits"
 ```
 
+### 4. Crowded-Field 2D Gaussian PSF Photometry & Deblending
+
+```idris
+import Data.FITS
+
+deblendCluster : FitsImage 32 32 Double -> IO (Either String ())
+deblendCluster img = do
+  let (_, _, psfCatalog) = extractPsfSources defaultDetectConfig defaultPsfFitConfig img
+  writePsfCatalog "psf_catalog.fits" img.object defaultPsfFitConfig psfCatalog
+```
+
+### 5. 3D Spectral / IFU Data Cubes (`NAXIS = 3`)
+
+```idris
+import Data.FITS
+import Data.Vect
+
+saveSpectralCube : Vect 3 (Vect 4 (Vect 4 Double)) -> IO (Either String ())
+saveSpectralCube slices = do
+  let wcs2d = icrsTanWcs 2.5 2.5 10.6847 41.2687 (0.2 / 3600.0)
+      spec  = MkSpectralAxis "WAVE" 1.0 5000.0 10.0 "Angstrom"
+      cube  = MkFitsCube Float32 "MUSE IFU" (Just "10**-20 erg/s/cm2/Angstrom") (Just wcs2d) (Just spec) slices
+      whiteLight = collapseCubeSum cube
+  writeFitsMef "ifu_cube.fits" (MkMefFile "MUSE Observation" [CubeExt "DATA" 1 cube, ImageExt "WHITE" 1 whiteLight])
+```
+
+### 6. FITS v4.0 `CONTINUE` Long Strings & ESO `HIERARCH` Headers
+
+```idris
+import Data.FITS
+
+buildLongHeaders : List (String, String)
+buildLongHeaders =
+  let cards = makeLongStringCards "PROVENANCE"
+                "Reduced with idris2-fits pipeline using darks, flats, and Gaia DR3 astrometry."
+                "Full reduction provenance"
+           ++ [ makeHierarchCard "ESO DET DIT" "120.5" "Integration time (s)" ]
+  in parseAllHeaderCards cards
+```
+
+### 7. `TDIMn` Multi-Dimensional BINTABLE Postage-Stamp Cutouts
+
+```idris
+import Data.FITS
+import Data.Vect
+
+alertSchema : List ColDef
+alertSchema =
+  [ MkColDef "ALERT_ID"  (ColString 12) Nothing
+  , MkColDef "SCI_STAMP" (ColCutout 8 8 ScFloat32) (Just "adu")
+  ]
+
+writeAlertPacket : Vect 8 (Vect 8 Double) -> IO (Either String ())
+writeAlertPacket stamp =
+  let tbl = MkBinTable alertSchema [["ZTF26aaabbb1", stamp]]
+  in writeFitsMef "alert_cutout.fits" (MkMefFile "Alert Packet" [BinTableExt "ALERTS" 1 tbl])
+```
+
+### 8. HEASARC / CIAO / DS9 Spatial `REGION` Masks
+
+```idris
+import Data.FITS
+
+saveAndTestMask : IO (Either String Bool)
+saveAndTestMask = do
+  let regs = [ MkFitsRegion (RegCircle 50.0 50.0 20.0) True 1
+             , MkFitsRegion (RegCircle 50.0 50.0 5.0) False 1
+             ]
+  Right () <- writeRegionFile "acis_mask.fits" "Chandra ACIS" RegionPixels regs
+    | Left err => pure (Left err)
+  pure (Right (pointInRegions regs (60.0, 50.0)))
+```
+
+### 9. UVFITS Random Groups (`GROUPS = T`) Radio Visibilities
+
+```idris
+import Data.FITS
+
+saveUvVisibilities : IO (Either String ())
+saveUvVisibilities = do
+  let jd0   = 2461000.5
+      pDefs = standardUvParamDefs jd0
+      grp   = MkRandomGroupItem [1.25e-7, -3.40e-7, 0.85e-7, encodeUvBaseline 1 2, jd0 + 0.01]
+                                [1.42, -0.31, 1.0, 1.38, -0.29, 1.0]
+      uvHdu = MkRandomGroupsHdu "3C 286" "VLA" "WIDAR" pDefs [3, 2, 1] [grp]
+  writeRandomGroups "vla_vis.fits" uvHdu
+```
+
 ---
 
-## Exported `PHOT_CATALOG` Schema (`TFIELDS = 17`, `NAXIS1 = 105` bytes)
+markdown
+
+## Exported `PSF_CATALOG` Schema (`TFIELDS = 22`, `NAXIS1 = 133` bytes)
 
 | # | Column (`TTYPEn`) | `TFORMn` | Unit (`TUNITn`) | Description |
 | :- | :--- | :--- | :--- | :--- |
 | 1 | `SOURCE_ID` | `1J` | — | 1-based catalog source identifier |
-| 2 | `X_CENTER` | `1D` | `pix` | 0-based X centroid coordinate |
-| 3 | `Y_CENTER` | `1D` | `pix` | 0-based Y centroid coordinate |
-| 4 | `RA` | `1D` | `deg` | ICRS Right Ascension (`NaN` if no WCS) |
-| 5 | `DEC` | `1D` | `deg` | ICRS Declination (`NaN` if no WCS) |
-| 6 | `GLON` | `1D` | `deg` | Galactic Longitude $l$ (`NaN` if no WCS) |
-| 7 | `GLAT` | `1D` | `deg` | Galactic Latitude $b$ (`NaN` if no WCS) |
-| 8 | `ELON` | `1D` | `deg` | J2000 Ecliptic Longitude $\lambda$ (`NaN` if no WCS) |
-| 9 | `ELAT` | `1D` | `deg` | J2000 Ecliptic Latitude $\beta$ (`NaN` if no WCS) |
-| 10 | `SKY_MEDIAN` | `1E` | `adu/pix` | Sigma-clipped annulus sky median |
-| 11 | `SKY_RMS` | `1E` | `adu/pix` | Annulus background RMS noise per pixel |
-| 12 | `NET_FLUX` | `1D` | `adu` | Background-subtracted circular aperture flux |
-| 13 | `FLUX_ERR` | `1D` | `adu` | $1\sigma$ photometric flux uncertainty |
-| 14 | `SNR` | `1E` | — | Signal-to-noise ratio (`NET_FLUX / FLUX_ERR`) |
-| 15 | `INST_MAG` | `1E` | `mag` | Instrumental magnitude (`NaN` if `NET_FLUX <= 0`) |
-| 16 | `MAG_ERR` | `1E` | `mag` | $1\sigma$ magnitude uncertainty (`NaN` if `NET_FLUX <= 0`) |
-| 17 | `VALID` | `1L` | — | Quality flag (`T` if `NET_FLUX > 0`, `F` otherwise) |
+| 2 | `GROUP_ID` | `1J` | — | Connected blend group identifier |
+| 3 | `GROUP_SIZE` | `1J` | — | Number of stars fitted simultaneously in blend group |
+| 4 | `X_CENTER` | `1D` | `pix` | 0-based fitted PSF X centroid coordinate |
+| 5 | `Y_CENTER` | `1D` | `pix` | 0-based fitted PSF Y centroid coordinate |
+| 6 | `X_ERR` | `1D` | `pix` | $1\sigma$ X centroid uncertainty from covariance diagonal |
+| 7 | `Y_ERR` | `1D` | `pix` | $1\sigma$ Y centroid uncertainty from covariance diagonal |
+| 8 | `RA` | `1D` | `deg` | ICRS Right Ascension (`NaN` if no WCS) |
+| 9 | `DEC` | `1D` | `deg` | ICRS Declination (`NaN` if no WCS) |
+| 10 | `GLON` | `1D` | `deg` | Galactic Longitude $l$ (`NaN` if no WCS) |
+| 11 | `GLAT` | `1D` | `deg` | Galactic Latitude $b$ (`NaN` if no WCS) |
+| 12 | `ELON` | `1D` | `deg` | J2000 Ecliptic Longitude $\lambda$ (`NaN` if no WCS) |
+| 13 | `ELAT` | `1D` | `deg` | J2000 Ecliptic Latitude $\beta$ (`NaN` if no WCS) |
+| 14 | `AMPLITUDE` | `1E` | `adu` | Fitted 2D Gaussian PSF peak height |
+| 15 | `AMP_ERR` | `1E` | `adu` | $1\sigma$ PSF peak amplitude uncertainty |
+| 16 | `SKY_BG` | `1E` | `adu` | Jointly fitted local sky pedestal background |
+| 17 | `PSF_FLUX` | `1D` | `adu` | Total integrated 2D Gaussian PSF flux ($2\pi\sigma^2 A$) |
+| 18 | `PSF_FLUX_ERR` | `1D` | `adu` | $1\sigma$ integrated PSF flux uncertainty |
+| 19 | `SNR` | `1E` | — | Signal-to-noise ratio (`PSF_FLUX / PSF_FLUX_ERR`) |
+| 20 | `INST_MAG` | `1E` | `mag` | Instrumental magnitude (`NaN` if `PSF_FLUX <= 0`) |
+| 21 | `MAG_ERR` | `1E` | `mag` | $1\sigma$ magnitude uncertainty (`NaN` if `PSF_FLUX <= 0`) |
+| 22 | `CHI2_RED` | `1E` | — | Reduced $\chi^2_\nu$ goodness-of-fit for the blend group |
 
 ---
 
