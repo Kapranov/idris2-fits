@@ -22,14 +22,14 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
 ```text
 idris2-fits/
 ├── examples
-│   ├── AsciiDemo.idr
-│   ├── CompressDemo.idr
-│   ├── MefCubeDemoCutout.idr
-│   ├── MefCubeDemo.idr
-│   ├── PipelineDemo.idr
-│   ├── PsfDemo.idr
-│   ├── RegionDemo.idr
-│   └── UvFitsDemo.idr
+│   ├── AsciiDemo.idr           # Standalone FITS ASCII TABLE (XTENSION = 'TABLE') writer
+│   ├── CompressDemo.idr        # RICE_1 & GZIP_1 ZIMAGE = T tile compression
+│   ├── MefCubeDemoCutout.idr   # 3D spectral IFU cube (NAXIS = 3) & white-light image collapse
+│   ├── MefCubeDemo.idr         # MEF combining 3D spectral cube, white-light image, & TDIMn cutouts
+│   ├── PipelineDemo.idr        # WCS astrometry, aperture photometry, BINTABLE & ASCII TABLE export
+│   ├── PsfDemo.idr             # Crowded-field Levenberg-Marquardt 2D Gaussian PSF deblending
+│   ├── RegionDemo.idr          # HEASARC / CIAO / DS9 spatial REGION masks & point-in-region tests
+│   └── UvFitsDemo.idr          # UVFITS GROUPS = T radio interferometry visibility writer & reader
 ├── idris2-fits.ipkg
 ├── LICENSE
 ├── Makefile
@@ -101,22 +101,26 @@ idris2 -p idris2-fits --exec main examples/PipelineDemo.idr
 
 ## Runnable Examples (`examples/`)
 
-Every example in `examples/` is self-contained, writes verified FITS files with Seaman–Pence `DATASUM`/`CHECKSUM` headers, and can be executed directly after `make install`:
+Every script in `examples/` is self-contained, writes verified FITS files with Seaman–Pence `DATASUM`/`CHECKSUM` headers, and can be executed directly after `make install`:
 
 | Example Script | FITS Features Demonstrated | Generated Output File(s) |
 | :--- | :--- | :--- |
 | `examples/PipelineDemo.idr` | Rotated ICRS `TAN` WCS, blind 2D source detection, aperture photometry, `BINTABLE`, & `ASCII TABLE` | `survey_catalog.fits`, `ascii_phot.fits`, `obs_log_ascii.fits` |
+| `examples/AsciiDemo.idr` | Custom Fortran-formatted `XTENSION = 'TABLE'` (`Aw`, `Iw`, `Fw.d`, `Ew.d`) observation log | `obs_log_ascii.fits` |
 | `examples/PsfDemo.idr` | Connected-component blend grouping & simultaneous Levenberg–Marquardt 2D Gaussian PSF fitting | `psf_catalog.fits` (`22` columns) |
 | `examples/CompressDemo.idr` | Lossless `ZIMAGE = T` tile compression with CFITSIO `RICE_1` and RFC 1952 `GZIP_1` | `compressed_rice.fits`, `compressed_gzip.fits` |
-| `examples/MefCubeDemoCutout.idr` | Multi-Extension FITS with `NAXIS = 3` `WAVE` spectral cube, collapsed `WHITE` image, & `TDIMn = '(8,8)'` cutouts | `mef_observatory_cutout.fits` |
-| `examples/RegionDemo.idr` | HEASARC / CIAO / DS9 `EXTNAME = 'REGION'` `1PD` VLA shapes, `!CIRCLE` exclusion, & spatial point-in-region masking | `acis_mask.fits` |
-| `examples/UvFitsDemo.idr` | FITS Standard §6 `GROUPS = T` primary HDU, `PTYPEn`/`PSCALn`/`PZEROn` scaling, & AIPS antenna baselines | `vla_vis.fits` |
+| `examples/MefCubeDemo.idr` | `NAXIS = 3` `WAVE` spectral IFU cube & white-light collapsed 2D projection (`collapseCubeSum`) | `mef_observatory.fits` |
+| `examples/MefCubeDemoCutout.idr` | Multi-Extension FITS combining 3D spectral cube, white-light image, & `TDIMn = '(8,8)'` cutouts | `mef_observatory_cutout.fits` |
+| `examples/RegionDemo.idr` | HEASARC / CIAO / DS9 `EXTNAME = 'REGION'` `1PD` VLA shapes, `!CIRCLE` exclusion, & spatial masking | `acis_mask.fits` |
+| `examples/UvFitsDemo.idr` | FITS Standard §6 `GROUPS = T` primary HDU, `PTYPEn`/`PSCALn`/`PZEROn` scaling, & AIPS baselines | `vla_vis.fits` |
 
 Run any example with:
 
 ```bash
+idris2 -p idris2-fits --exec main examples/AsciiDemo.idr
 idris2 -p idris2-fits --exec main examples/PsfDemo.idr
 idris2 -p idris2-fits --exec main examples/CompressDemo.idr
+idris2 -p idris2-fits --exec main examples/MefCubeDemo.idr
 idris2 -p idris2-fits --exec main examples/MefCubeDemoCutout.idr
 idris2 -p idris2-fits --exec main examples/RegionDemo.idr
 idris2 -p idris2-fits --exec main examples/UvFitsDemo.idr
