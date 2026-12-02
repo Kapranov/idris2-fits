@@ -8,7 +8,6 @@ sourcedir = "src"
 depends   = base, contrib
 
 modules = Data.FITS
-        , Data.FITS.Types
         , Data.FITS.AsciiTable
         , Data.FITS.Binary
         , Data.FITS.Checksum
@@ -18,5 +17,7 @@ modules = Data.FITS
         , Data.FITS.Photometry
         , Data.FITS.PsfFit
         , Data.FITS.RandomGroups
+        , Data.FITS.Reader
         , Data.FITS.Region
+        , Data.FITS.Types
         , Data.FITS.WCS

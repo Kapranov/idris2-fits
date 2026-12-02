@@ -4,6 +4,8 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
 
 ---
 
+## Features
+
 * **FITS v4.0 `CONTINUE` Long Strings & ESO `HIERARCH` Headers (`Data.FITS.Header`, `Data.FITS.Binary`)**
   * Automatic wrapping and reassembly of >68-character strings across `CONTINUE` cards (`makeLongStringCards`, `parseAllHeaderCards`) with single-quote escaping (`''` $\leftrightarrow$ `'`).
   * Full support for multi-token ESO `HIERARCH` keywords (`makeHierarchCard`, `lookupHierarch`).
@@ -14,6 +16,8 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
   * Pure-Idris 2D geometric point-in-region evaluator (`pointInShape`, `pointInRegions`) for spatial image masking and catalog filtering.
 * **UVFITS Random Groups (`Data.FITS.RandomGroups`)**
   * FITS Standard §6 `GROUPS = T` primary HDU reader and writer (`RandomGroupsHdu`, `writeRandomGroups`, `readRandomGroups`) with `PTYPEn`/`PSCALn`/`PZEROn` parameter scaling (`standardUvParamDefs`) and AIPS antenna baseline encoding (`encodeUvBaseline`, `decodeUvBaseline`).
+* **Unified FITS Reader & CLI Inspector (`Data.FITS.Reader`)**
+  * Single-entry-point `openFits : String -> IO (Either String FitsDocument)` that inspects Primary HDU keywords, verifies Seaman–Pence `DATASUM`/`CHECKSUM` values, and auto-dispatches to `HduPrimaryImage`, `HduRandomGroups`, `HduImageExt`, `HduCubeExt`, `HduCompressed`, `HduRegionExt`, `HduBinTableExt`, or `HduAsciiTable`, paired with `summarizeHdu`.
 
 ---
 
@@ -22,14 +26,17 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
 ```text
 idris2-fits/
 ├── examples
-│   ├── AsciiDemo.idr           # Standalone FITS ASCII TABLE (XTENSION = 'TABLE') writer
-│   ├── CompressDemo.idr        # RICE_1 & GZIP_1 ZIMAGE = T tile compression
-│   ├── MefCubeDemoCutout.idr   # MEF combining 3D spectral cube, white-light image, & TDIMn cutouts
-│   ├── MefCubeDemo.idr         # 3D spectral IFU cube (NAXIS = 3) & white-light image collapse
-│   ├── PipelineDemo.idr        # WCS astrometry, aperture photometry, BINTABLE & ASCII TABLE export
-│   ├── PsfDemo.idr             # Crowded-field Levenberg-Marquardt 2D Gaussian PSF deblending
-│   ├── RegionDemo.idr          # HEASARC / CIAO / DS9 spatial REGION masks & point-in-region tests
-│   └── UvFitsDemo.idr          # UVFITS GROUPS = T radio interferometry visibility writer & reader
+│   ├── AsciiDemo.idr          # Standalone FITS ASCII TABLE (XTENSION = 'TABLE') writer
+│   ├── CatalogDemo.idr        # WCS astrometry ASCII TABLE export
+│   ├── CompressDemo.idr       # RICE_1 & GZIP_1 ZIMAGE = T tile compression
+│   ├── InspectDemo.idr        # CLI FITS inspector summarizing any FITS file via openFits
+│   ├── MefCubeDemoCutout.idr  # MEF combining 3D spectral cube, white-light image, & TDIMn cutouts
+│   ├── MefCubeDemo.idr        # 3D spectral IFU cube (NAXIS = 3) & white-light image collapse
+│   ├── PhotometryDemo.idr     # aperture photometry, BINTABLE
+│   ├── PipelineDemo.idr       # WCS astrometry, aperture photometry, BINTABLE & ASCII TABLE export
+│   ├── PsfDemo.idr            # Crowded-field Levenberg-Marquardt 2D Gaussian PSF deblending
+│   ├── RegionDemo.idr         # HEASARC / CIAO / DS9 spatial REGION masks & point-in-region tests
+│   └── UvFitsDemo.idr         # UVFITS GROUPS = T radio interferometry visibility writer & reader
 ├── idris2-fits.ipkg
 ├── LICENSE
 ├── Makefile
@@ -46,14 +53,15 @@ idris2-fits/
 │       │   ├── Photometry.idr
 │       │   ├── PsfFit.idr
 │       │   ├── RandomGroups.idr
+│       │   ├── Reader.idr
 │       │   ├── Region.idr
 │       │   ├── Types.idr
 │       │   └── WCS.idr
 │       └── FITS.idr
-├── tests
+└── tests
     └── TestSuite.idr
 
-5 directories, 26 files
+5 directories, 30 files
 ```
 
 ---
@@ -107,23 +115,30 @@ Every script in `examples/` is self-contained, writes verified FITS files with S
 | :--- | :--- | :--- |
 | `examples/PipelineDemo.idr` | Rotated ICRS `TAN` WCS, blind 2D source detection, aperture photometry, `BINTABLE`, & `ASCII TABLE` | `survey_catalog.fits`, `ascii_phot.fits`, `obs_log_ascii.fits` |
 | `examples/AsciiDemo.idr` | Custom Fortran-formatted `XTENSION = 'TABLE'` (`Aw`, `Iw`, `Fw.d`, `Ew.d`) observation log | `obs_log_ascii.fits` |
+| `examples/CatalogDemo.idr` | WCS  Catalog `ASCII TABLE` | `survey_catalog.fits`|
+| `examples/PhotometryDemo.idr` | Aperture Photometry `BINTABLE` | `ascii_phot.fits` |
 | `examples/PsfDemo.idr` | Connected-component blend grouping & simultaneous Levenberg–Marquardt 2D Gaussian PSF fitting | `psf_catalog.fits` (`22` columns) |
 | `examples/CompressDemo.idr` | Lossless `ZIMAGE = T` tile compression with CFITSIO `RICE_1` and RFC 1952 `GZIP_1` | `compressed_rice.fits`, `compressed_gzip.fits` |
 | `examples/MefCubeDemo.idr` | `NAXIS = 3` `WAVE` spectral IFU cube & white-light collapsed 2D projection (`collapseCubeSum`) | `mef_observatory.fits` |
 | `examples/MefCubeDemoCutout.idr` | Multi-Extension FITS combining 3D spectral cube, white-light image, & `TDIMn = '(8,8)'` cutouts | `mef_observatory_cutout.fits` |
 | `examples/RegionDemo.idr` | HEASARC / CIAO / DS9 `EXTNAME = 'REGION'` `1PD` VLA shapes, `!CIRCLE` exclusion, & spatial masking | `acis_mask.fits` |
 | `examples/UvFitsDemo.idr` | FITS Standard §6 `GROUPS = T` primary HDU, `PTYPEn`/`PSCALn`/`PZEROn` scaling, & AIPS baselines | `vla_vis.fits` |
+| `examples/InspectDemo.idr` | Unified `openFits` auto-dispatcher & `summarizeHdu` CLI inspector for any FITS file | Prints HDU summary to stdout |
 
 Run any example with:
 
 ```bash
 idris2 -p idris2-fits --exec main examples/AsciiDemo.idr
-idris2 -p idris2-fits --exec main examples/PsfDemo.idr
+idris2 -p idris2-fits --exec main examples/CatalogDemo.idr
 idris2 -p idris2-fits --exec main examples/CompressDemo.idr
 idris2 -p idris2-fits --exec main examples/MefCubeDemo.idr
 idris2 -p idris2-fits --exec main examples/MefCubeDemoCutout.idr
+idris2 -p idris2-fits --exec main examples/PhotometryDemo.idr
+idris2 -p idris2-fits --exec main examples/PipelineDemo.idr
+idris2 -p idris2-fits --exec main examples/PsfDemo.idr
 idris2 -p idris2-fits --exec main examples/RegionDemo.idr
 idris2 -p idris2-fits --exec main examples/UvFitsDemo.idr
+idris2 -p idris2-fits --exec main examples/InspectDemo.idr
 ```
 
 The Idris FITS library supports astronomical data handling, including source detection, coordinate transforms, and catalog exports. Examples of common operations are outlined below:

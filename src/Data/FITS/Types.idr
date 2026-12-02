@@ -324,3 +324,20 @@ public export
 tdimCode : ColFormat -> Maybe String
 tdimCode (ColCutout w h _) = Just ("(" ++ show w ++ "," ++ show h ++ ")")
 tdimCode _                 = Nothing
+
+------------------------------------------------------------------------
+-- 9. Reader bitPixFromCode bp
+------------------------------------------------------------------------
+
+public export
+data AnyBitPix : Type where
+  MkAnyBitPix : {a : Type} -> BitPix a -> AnyBitPix
+
+public export
+bitPixFromCode : Int -> Maybe AnyBitPix
+bitPixFromCode 8     = Just (MkAnyBitPix UInt8)
+bitPixFromCode 16    = Just (MkAnyBitPix UInt16)
+bitPixFromCode 32    = Just (MkAnyBitPix UInt32)
+bitPixFromCode (-32) = Just (MkAnyBitPix Float32)
+bitPixFromCode (-64) = Just (MkAnyBitPix Float64)
+bitPixFromCode _     = Nothing
