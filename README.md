@@ -24,8 +24,8 @@ idris2-fits/
 ├── examples
 │   ├── AsciiDemo.idr           # Standalone FITS ASCII TABLE (XTENSION = 'TABLE') writer
 │   ├── CompressDemo.idr        # RICE_1 & GZIP_1 ZIMAGE = T tile compression
-│   ├── MefCubeDemoCutout.idr   # 3D spectral IFU cube (NAXIS = 3) & white-light image collapse
-│   ├── MefCubeDemo.idr         # MEF combining 3D spectral cube, white-light image, & TDIMn cutouts
+│   ├── MefCubeDemoCutout.idr   # MEF combining 3D spectral cube, white-light image, & TDIMn cutouts
+│   ├── MefCubeDemo.idr         # 3D spectral IFU cube (NAXIS = 3) & white-light image collapse
 │   ├── PipelineDemo.idr        # WCS astrometry, aperture photometry, BINTABLE & ASCII TABLE export
 │   ├── PsfDemo.idr             # Crowded-field Levenberg-Marquardt 2D Gaussian PSF deblending
 │   ├── RegionDemo.idr          # HEASARC / CIAO / DS9 spatial REGION masks & point-in-region tests
