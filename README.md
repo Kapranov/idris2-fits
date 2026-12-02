@@ -22,31 +22,38 @@ A pure **Idris 2** library for type-safe astronomical **FITS** (Flexible Image T
 ```text
 idris2-fits/
 ├── examples
-│   └── PipelineDemo.idr
+│   ├── AsciiDemo.idr
+│   ├── CompressDemo.idr
+│   ├── MefCubeDemoCutout.idr
+│   ├── MefCubeDemo.idr
+│   ├── PipelineDemo.idr
+│   ├── PsfDemo.idr
+│   ├── RegionDemo.idr
+│   └── UvFitsDemo.idr
 ├── idris2-fits.ipkg
 ├── LICENSE
 ├── Makefile
 ├── README.md
 ├── src
-│   └── Data
-│       ├── FITS
-│       │   ├── AsciiTable.idr
-│       │   ├── Binary.idr
-│       │   ├── Checksum.idr
-│       │   ├── Compress.idr
-│       │   ├── Header.idr
-│       │   ├── MEF.idr
-│       │   ├── Photometry.idr
-│       │   ├── PsfFit.idr
-│       │   ├── RandomGroups.idr
-│       │   ├── Region.idr
-│       │   ├── Types.idr
-│       │   └── WCS.idr
-│       └── FITS.idr
-└── tests
-    └── TestSuite.idr
+│   └── Data
+│       ├── FITS
+│       │   ├── AsciiTable.idr
+│       │   ├── Binary.idr
+│       │   ├── Checksum.idr
+│       │   ├── Compress.idr
+│       │   ├── Header.idr
+│       │   ├── MEF.idr
+│       │   ├── Photometry.idr
+│       │   ├── PsfFit.idr
+│       │   ├── RandomGroups.idr
+│       │   ├── Region.idr
+│       │   ├── Types.idr
+│       │   └── WCS.idr
+│       └── FITS.idr
+├── tests
+    └── TestSuite.idr
 
-5 directories, 19 files
+5 directories, 26 files
 ```
 
 ---
@@ -92,7 +99,28 @@ idris2 -p idris2-fits --exec main examples/PipelineDemo.idr
 
 ---
 
-## Usage Examples
+## Runnable Examples (`examples/`)
+
+Every example in `examples/` is self-contained, writes verified FITS files with Seaman–Pence `DATASUM`/`CHECKSUM` headers, and can be executed directly after `make install`:
+
+| Example Script | FITS Features Demonstrated | Generated Output File(s) |
+| :--- | :--- | :--- |
+| `examples/PipelineDemo.idr` | Rotated ICRS `TAN` WCS, blind 2D source detection, aperture photometry, `BINTABLE`, & `ASCII TABLE` | `survey_catalog.fits`, `ascii_phot.fits`, `obs_log_ascii.fits` |
+| `examples/PsfDemo.idr` | Connected-component blend grouping & simultaneous Levenberg–Marquardt 2D Gaussian PSF fitting | `psf_catalog.fits` (`22` columns) |
+| `examples/CompressDemo.idr` | Lossless `ZIMAGE = T` tile compression with CFITSIO `RICE_1` and RFC 1952 `GZIP_1` | `compressed_rice.fits`, `compressed_gzip.fits` |
+| `examples/MefCubeDemoCutout.idr` | Multi-Extension FITS with `NAXIS = 3` `WAVE` spectral cube, collapsed `WHITE` image, & `TDIMn = '(8,8)'` cutouts | `mef_observatory_cutout.fits` |
+| `examples/RegionDemo.idr` | HEASARC / CIAO / DS9 `EXTNAME = 'REGION'` `1PD` VLA shapes, `!CIRCLE` exclusion, & spatial point-in-region masking | `acis_mask.fits` |
+| `examples/UvFitsDemo.idr` | FITS Standard §6 `GROUPS = T` primary HDU, `PTYPEn`/`PSCALn`/`PZEROn` scaling, & AIPS antenna baselines | `vla_vis.fits` |
+
+Run any example with:
+
+```bash
+idris2 -p idris2-fits --exec main examples/PsfDemo.idr
+idris2 -p idris2-fits --exec main examples/CompressDemo.idr
+idris2 -p idris2-fits --exec main examples/MefCubeDemoCutout.idr
+idris2 -p idris2-fits --exec main examples/RegionDemo.idr
+idris2 -p idris2-fits --exec main examples/UvFitsDemo.idr
+```
 
 The Idris FITS library supports astronomical data handling, including source detection, coordinate transforms, and catalog exports. Examples of common operations are outlined below:
 
@@ -246,8 +274,6 @@ saveUvVisibilities = do
 ```
 
 ---
-
-markdown
 
 ## Exported `PSF_CATALOG` Schema (`TFIELDS = 22`, `NAXIS1 = 133` bytes)
 

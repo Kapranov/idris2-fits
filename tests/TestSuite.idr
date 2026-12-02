@@ -447,6 +447,40 @@ testUvFitsRandomGroups = do
   let uvOk = nParams == 5 && nData == 6 && decHdu.object == "3C 286" && length decHdu.groups == 2
   assertTrue "UVFITS Random Groups (GROUPS=T, PZERO/PSCAL, 2 baselines) OK" uvOk
 
+sampleUvHdu : RandomGroupsHdu 5 6
+sampleUvHdu = MkRandomGroupsHdu "3C 286" "VLA" "WIDAR" (standardUvParamDefs jd0) [3, 2, 1]
+  [ MkRandomGroupItem [1.25e-7, -3.40e-7, 0.85e-7, encodeUvBaseline 1 2, jd0 + 0.01]
+                      [1.42, -0.31, 1.0, 1.38, -0.29, 1.0]
+  , MkRandomGroupItem [2.10e-7,  1.15e-7, 0.42e-7, encodeUvBaseline 2 3, jd0 + 0.02]
+                      [0.95,  0.18, 1.0, 0.91,  0.21, 1.0]
+  ]
+  where
+    jd0 : Double
+    jd0 = 2461000.5
+
+testRandomGroups : IO Bool
+testRandomGroups = do
+  putStrLn "14. Testing UVFITS Random Groups (GROUPS = T) Radio Visibilities..."
+  Right () <- writeRandomGroups "/tmp/test_idris_uv.fits" sampleUvHdu
+    | Left err => assertTrue ("UVFITS write failed: " ++ err) False
+  Right (MkAnyRandomGroupsHdu {nParams = 5} {nData = 6} decHdu) <- readRandomGroups "/tmp/test_idris_uv.fits"
+    | Right (MkAnyRandomGroupsHdu {nParams} {nData} _) =>
+        assertTrue ("Unexpected UVFITS dimensions: " ++ show nParams ++ "x" ++ show nData) False
+    | Left err => assertTrue ("UVFITS read failed: " ++ err) False
+  _ <- system "rm -f /tmp/test_idris_uv.fits"
+
+  let uvOk = case decHdu.groups of
+        (g0 :: _ :: []) =>
+          let blVal   = index 3 g0.params
+              dateVal = index 4 g0.params
+              visRe   = index 0 g0.dataElems
+          in decHdu.object == "3C 286"
+             && decodeUvBaseline blVal == (1, 2)
+             && approxEq 1.0e-6 2461000.51 dateVal
+             && approxEq 1.0e-5 1.42 visRe
+        _ => False
+  assertTrue "UVFITS Random Groups (GROUPS=T, PZERO5 JD, BASELINE, CHECKSUM) OK" uvOk
+
 ------------------------------------------------------------------------
 -- Main Test Runner
 ------------------------------------------------------------------------
@@ -469,8 +503,9 @@ main = do
   t11 <- testContinueAndHierarch
   t12 <- testHeasarcRegion
   t13 <- testUvFitsRandomGroups
+  t14 <- testRandomGroups
   putStrLn "============================================================"
-  if t1 && t2 && t3 && t4 && t5 && t6 && t7
+  if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 && t9 && t10 && t11 && t12 && t13 && t14
     then putStrLn "ALL TESTS PASSED!"
     else do
       putStrLn "SOME TESTS FAILED!"

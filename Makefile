@@ -2,15 +2,21 @@ IDRIS2        ?= idris2
 PYTHON        ?= python3
 PKG_NAME      := idris2-fits.ipkg
 PKG_ID        := idris2-fits
+SYS_IDRIS_DIR := $(shell unset IDRIS2_PREFIX IDRIS2_PACKAGE_PATH; $(IDRIS2) --libdir)
 
 # Automatically detect system Idris 2 lib directory and configure user-local prefix
 IDRIS2_SYS_LIB := $(shell $(IDRIS2) --libdir 2>/dev/null || echo /usr/lib/idris2-0.8.0)
 IDRIS2_PREFIX  ?= $(HOME)/.idris2
 IDRIS2_VER_DIR := $(notdir $(IDRIS2_SYS_LIB))
 
-export IDRIS2_PREFIX
-export IDRIS2_PACKAGE_PATH := $(IDRIS2_PREFIX)/$(IDRIS2_VER_DIR):$(IDRIS2_SYS_LIB)
-export IDRIS2_DATA         := $(IDRIS2_SYS_LIB)/support
+# export IDRIS2_PREFIX
+# export IDRIS2_PACKAGE_PATH := $(IDRIS2_PREFIX)/$(IDRIS2_VER_DIR):$(IDRIS2_SYS_LIB)
+# export IDRIS2_DATA         := $(IDRIS2_SYS_LIB)/support
+
+override export IDRIS2_PREFIX := $(HOME)/.idris2
+override export IDRIS2_PACKAGE_PATH := $(IDRIS2_PREFIX)/idris2-0.8.0:$(SYS_IDRIS_DIR)
+override export IDRIS2_DATA := $(SYS_IDRIS_DIR)/support
+override export IDRIS2_LIBS := $(SYS_IDRIS_DIR)/lib
 
 .PHONY: all build install test demo verify clean check
 
@@ -50,4 +56,4 @@ check: test verify
 ## Remove build artifacts and generated FITS outputs
 clean:
 	$(IDRIS2) --clean $(PKG_NAME)
-	rm -rf build survey_catalog.fits ascii_phot.fits m31_phot_catalog.fits m31_blind_catalog.fits
+	rm -rf build *.fits
